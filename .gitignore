@@ -1,0 +1,28 @@
+# Dados (a planilha da PEDE não é versionada)
+data/
+*.xlsx
+
+# Credenciais
+.env
+.databrickscfg
+*-key.json
+service-account*.json
+.streamlit/secrets.toml
+
+# Estado local do Databricks Asset Bundle
+.databricks/
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.venv/
+venv/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Arquivos temporários do Office
+~$*

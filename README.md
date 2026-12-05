@@ -1,0 +1,132 @@
+# Passos Mágicos: risco de Quartzo no ano seguinte
+
+> Pós-Graduação em AI Scientist (FIAP) · Tech Challenge da Fase 5 · Datathon Databricks + Passos Mágicos
+
+Pipeline de machine learning construído e publicado na Databricks Free Edition. A partir dos
+indicadores de um aluno em um ano, o modelo estima a chance de ele estar na pedra Quartzo no
+ano seguinte. Todo o treino fica registrado no MLflow. O modelo é versionado no Unity Catalog,
+servido por um endpoint REST e consumido por um app.
+
+---
+
+## 1. Contexto
+
+A Associação Passos Mágicos atende crianças e jovens de Embu-Guaçu (SP) e acompanha o
+desenvolvimento de cada um pela PEDE, a Pesquisa Extensiva do Desenvolvimento Educacional.
+Todo ano o aluno recebe sete indicadores:
+
+| Indicador | O que mede |
+|---|---|
+| IAN | adequação do aluno à fase ideal para a idade |
+| IDA | desempenho acadêmico (média de matemática, português e inglês) |
+| IEG | engajamento nas tarefas |
+| IAA | autoavaliação do aluno |
+| IPS | aspectos psicossociais, avaliados por psicólogos |
+| IPP | aspectos psicopedagógicos |
+| IPV | ponto de virada |
+
+A combinação ponderada desses indicadores forma o INDE, e o INDE define a pedra do aluno:
+
+| Pedra | INDE |
+|---|---|
+| Quartzo | abaixo de 6 |
+| Ágata | de 6 a 7 |
+| Ametista | de 7 a 8 |
+| Topázio | 8 ou mais |
+
+Conferi esses cortes na base de 2022 a 2025. O corte de Quartzo é o mesmo em todos os anos.
+
+## 2. Problema e alvo
+
+Quero ajudar a equipe pedagógica a perceber cedo quais alunos precisam de mais atenção. Por
+isso a pergunta do modelo é: com os indicadores deste ano, qual a chance de o aluno estar em
+Quartzo no ano que vem?
+
+- As entradas vêm só do ano atual. O modelo nunca vê informação do ano que ele tenta prever.
+- Cada exemplo é um par de anos seguidos do mesmo aluno (2022→2023, 2023→2024 e 2024→2025).
+  São cerca de 2.000 pares, com 11% de casos em Quartzo no ano seguinte.
+- A validação é temporal. O treino usa os pares que começam em 2022 e 2023, e o teste usa o par
+  2024→2025, como se o modelo fosse aplicado num ano que ele ainda não viu.
+
+O modelo mostra quem tem mais chance de chegar a Quartzo, mas não explica por quê. A decisão
+sobre cada aluno continua com a equipe.
+
+## 3. Arquitetura
+
+```mermaid
+flowchart TB
+    A["Planilha PEDE 2022 a 2025<br/>repositório público da FIAP"] --> B["Volume no Unity Catalog<br/>arquivo original"]
+    B --> C["Delta raw<br/>uma tabela por ano"]
+    C --> D["Delta prepared<br/>colunas padronizadas e checagens de qualidade"]
+    D --> E["Pares de anos<br/>features do ano atual e alvo do ano seguinte"]
+    E --> F["Treino e avaliação<br/>baseline e modelos candidatos no MLflow"]
+    F --> G{"Quality gate"}
+    G -->|aprovado| H["Unity Catalog<br/>modelo versionado"]
+    H --> I["Model Serving<br/>endpoint REST"]
+    I --> J["App Streamlit e cliente Python"]
+    I --> K["Registro das inferências"]
+    K --> L["Monitoramento<br/>drift e qualidade dos dados"]
+```
+
+Tudo roda na Databricks Free Edition, com computação serverless.
+
+## 4. Etapas
+
+| Passo | Entrega | Requisito do enunciado | Situação |
+|---|---|---|---|
+| 0 | Conta, CLI e teste de deploy na Free Edition | | concluído |
+| 1 | Estrutura do repositório | 10 | concluído |
+| 2 | Ingestão em Delta e checagens de qualidade | 2 | a fazer |
+| 3 | Análise exploratória, alvo e validação | 1 | a fazer |
+| 4 | Features sem vazamento | 2 | a fazer |
+| 5 | Baseline, modelos candidatos e MLflow | 3 e 4 | a fazer |
+| 6 | Quality gate e registro no Unity Catalog | 5 e 6 | a fazer |
+| 7 | Deploy no Model Serving e teste de entrada inválida | 7 | a fazer |
+| 8 | App de consumo | 8 | a fazer |
+| 9 | Monitoramento e governança | 9 | a fazer |
+| 10 | Documentação e reprodutibilidade | 10 | a fazer |
+| 11 | Apresentação e vídeo | entregas 09 e 10 | a fazer |
+
+## 5. Estrutura do repositório
+
+```
+tech-challenge-fase5/
+├── notebooks/          # notebooks da Databricks, na ordem do pipeline
+├── src/                # código usado pelos notebooks, pelo app e pelos testes
+│   └── config.py       # nomes no Unity Catalog, fonte dos dados e regra do alvo
+├── tests/              # testes locais, como a validação de entrada do modelo
+├── app/                # app Streamlit que consome o endpoint
+├── docs/               # arquitetura, model card e plano de monitoramento
+│   └── evidencias/     # prints da execução na Databricks
+└── requirements.txt
+```
+
+## 6. Dados e privacidade
+
+A planilha da PEDE não fica neste repositório. Ela está no
+[repositório público da FIAP](https://github.com/FIAP/Pos_Tech_DTAT/tree/main/Fase%205/Datathon)
+e é carregada num Volume da Databricks. Os alunos já vêm anonimizados. A aba de 2025 traz o
+primeiro nome dos avaliadores, e essas colunas são descartadas na ingestão, antes de qualquer
+tabela.
+
+Nenhuma credencial fica no código. O acesso à Databricks usa o login da CLI.
+
+## 7. Como reproduzir
+
+Pré-requisitos:
+
+- conta na [Databricks Free Edition](https://www.databricks.com/learn/free-edition);
+- [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install) 1.30 ou mais
+  nova, com login feito por `databricks auth login --host <endereço do seu workspace>`;
+- Python 3.11, a mesma versão do ambiente serverless, para rodar os testes locais com
+  `pip install -r requirements.txt` e `pytest`.
+
+Os comandos de cada etapa do pipeline entram nesta seção conforme os passos forem concluídos.
+
+---
+
+## Autor
+
+**Thiago Corrêa Carvalho Diniz** — RM 371212
+
+Pós-Graduação AI Scientist — FIAP
