@@ -28,7 +28,8 @@ TABELAS = {
     "prepared": tabela("pede_prepared"),
     "quarentena": tabela("pede_quarentena"),
     "checagens": tabela("qualidade_checagens"),
-    "pares": tabela("pares_treino"),
+    "pares": tabela("pares_alvo"),
+    "funil": tabela("pares_funil"),
     "inferencias": tabela("inferencias"),
 }
 

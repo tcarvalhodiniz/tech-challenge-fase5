@@ -6,7 +6,7 @@ resources:
   jobs:
     pipeline_dados:
       name: passos-magicos-pipeline-dados
-      description: Ingestão da planilha da PEDE em Delta e checagens de qualidade
+      description: Ingestão da planilha da PEDE em Delta, checagens de qualidade e pares de anos com o alvo
       max_concurrent_runs: 1
       tasks:
         - task_key: ingestao_raw
@@ -19,6 +19,13 @@ resources:
             - task_key: ingestao_raw
           notebook_task:
             notebook_path: ./notebooks/02_qualidade_prepared.py
+            base_parameters:
+              id_execucao: "{{job.run_id}}"
+        - task_key: alvo_e_pares
+          depends_on:
+            - task_key: qualidade_prepared
+          notebook_task:
+            notebook_path: ./notebooks/03_alvo_e_pares.py
             base_parameters:
               id_execucao: "{{job.run_id}}"
 
