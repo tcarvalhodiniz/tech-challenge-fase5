@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src import analise, config, ingestao, pares, preparacao, qualidade
+from src import analise, config, features, ingestao, pares, preparacao, qualidade, selecao
 
 ARQUIVO = Path(__file__).resolve().parents[1] / "data" / config.ARQUIVO_BASE
 pytestmark = pytest.mark.skipif(not ARQUIVO.exists(), reason="planilha da PEDE não está em data/")
@@ -136,7 +136,35 @@ def test_alunos_do_teste_que_ja_estavam_no_treino(pares_e_funil):
 
 
 def test_populacao_da_inferencia_de_2025(base):
-    assert pares.populacao(base[base["ano"] == 2025]).sum() == 1032
+    na_populacao = base[pares.populacao(base) & (base["ano"] == 2025)]
+    # São 1.032 linhas e 1.031 alunos, por causa do aluno repetido
+    assert len(na_populacao) == 1032
+    assert pares.identificar_alunos(base)[na_populacao.index].nunique() == 1031
+
+
+@pytest.fixture(scope="module")
+def tabela_de_features(base):
+    return features.tabela(base)
+
+
+def test_features_passam_em_todas_as_conferencias(base, pares_e_funil, tabela_de_features):
+    assert tabela_de_features.groupby("ano").size().to_dict() == {2022: 860, 2023: 931, 2024: 1054, 2025: 1031}
+    assert set(features.conferir(tabela_de_features, base, pares_e_funil[0]).values()) == {0}
+
+
+@pytest.mark.parametrize("ano", [2022, 2023])
+def test_idade_esperada_repete_a_fase_ideal_da_planilha(base, ano):
+    do_ano = base[pares.populacao(base) & (base["ano"] == ano) & (base["fase_ideal"] <= 7)]
+    distancia = do_ano["idade"].astype(float) - features.idade_esperada(do_ano["ano"], do_ano["fase_ideal"])
+    assert distancia.abs().max() <= 0.5
+
+
+def test_so_o_ips_entrega_o_ano_de_origem(pares_e_funil, tabela_de_features):
+    tabela, _ = pares_e_funil
+    treino = features.juntar_aos_pares(tabela[tabela["conjunto"] == "treino"], tabela_de_features)
+    sinais = selecao.sinais_de_vazamento(treino)
+    assert set(sinais.loc[sinais["auc_do_ano"] > selecao.LIMITE_DO_ANO, "coluna"]) == {"ips", "ips_posicao"}
+    assert set(selecao.conferir(sinais).values()) == {0}
 
 
 def test_figuras_da_analise(base, pares_e_funil):
