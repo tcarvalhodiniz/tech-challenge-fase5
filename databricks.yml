@@ -29,6 +29,15 @@ resources:
             base_parameters:
               id_execucao: "{{job.run_id}}"
 
+    analise_exploratoria:
+      name: passos-magicos-analise-exploratoria
+      description: Gráficos e testes da análise exploratória, a partir das tabelas do pipeline de dados
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: analise_exploratoria
+          notebook_task:
+            notebook_path: ./notebooks/04_analise_exploratoria.py
+
 targets:
   dev:
     mode: development

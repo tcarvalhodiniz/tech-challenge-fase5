@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src import config, ingestao, preparacao, qualidade
+from src import analise, config, ingestao, pares, preparacao, qualidade
 
 ARQUIVO = Path(__file__).resolve().parents[1] / "data" / config.ARQUIVO_BASE
 pytestmark = pytest.mark.skipif(not ARQUIVO.exists(), reason="planilha da PEDE não está em data/")
@@ -81,3 +81,75 @@ def test_quartzo_e_inde_abaixo_de_6(prepared):
     diferentes = com_inde[(com_inde["pedra"] == "Quartzo") != (com_inde["inde"] < config.CORTE_QUARTZO)]
     # Único caso: INDE exatamente 6,0 classificado como Quartzo na aba de 2025
     assert diferentes[["ano", "inde"]].values.tolist() == [[2025, 6.0]]
+
+
+@pytest.fixture(scope="module")
+def base(prepared):
+    ajustada, _ = qualidade.ajustar_escala(prepared)
+    return ajustada
+
+
+@pytest.fixture(scope="module")
+def pares_e_funil(base):
+    return pares.montar_pares(base)
+
+
+def test_todo_aluno_de_2025_com_inde_de_2024_foi_ligado(base):
+    ids = pares.identificar_alunos(base)
+    de_2025 = base["ano"] == 2025
+    com_inde_de_2024 = de_2025 & base["inde_ano_anterior"].notna()
+    assert com_inde_de_2024.sum() == 754
+    assert ids[com_inde_de_2024].str.startswith("A-").all()
+    assert ids[de_2025 & ~com_inde_de_2024].str.startswith("B-").all()
+    # O único aluno em duas linhas é o aluno repetido da aba de 2025
+    ligados = ids[com_inde_de_2024]
+    assert base.loc[ligados[ligados.duplicated(keep=False)].index, "ra"].tolist() == ["RA-325", "RA-536"]
+
+
+def test_ano_de_ingresso_confirma_a_ligacao_de_2024_a_2025(base):
+    com_id = base.assign(id_aluno=pares.identificar_alunos(base))
+    juntos = com_id[com_id["ano"] == 2025].merge(com_id[com_id["ano"] == 2024], on="id_aluno")
+    assert len(juntos) == 754
+    assert (juntos["ano_ingresso_x"] == juntos["ano_ingresso_y"]).sum() == 752
+
+
+def test_funil_dos_pares(pares_e_funil):
+    _, funil = pares_e_funil
+    assert funil.groupby("ano")["alunos"].apply(list).to_dict() == {
+        2022: [860, 860, 600, 570, 570, 52],
+        2023: [1014, 931, 690, 678, 678, 74],
+        2024: [1156, 1054, 753, 753, 723, 100],
+    }
+
+
+def test_pares_passam_em_todas_as_conferencias(base, pares_e_funil):
+    tabela, _ = pares_e_funil
+    assert len(tabela) == 1971 and tabela["alvo"].sum() == 226
+    assert set(pares.conferir(tabela, base).values()) == {0}
+
+
+def test_alunos_do_teste_que_ja_estavam_no_treino(pares_e_funil):
+    tabela, _ = pares_e_funil
+    treino, teste = tabela[tabela["conjunto"] == "treino"], tabela[tabela["conjunto"] == "teste"]
+    assert treino["id_aluno"].nunique() == 814
+    assert teste["id_aluno"].isin(treino["id_aluno"]).sum() == 474
+
+
+def test_populacao_da_inferencia_de_2025(base):
+    assert pares.populacao(base[base["ano"] == 2025]).sum() == 1032
+
+
+def test_figuras_da_analise(base, pares_e_funil):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from src import graficos
+
+    figuras = graficos.todas(base, pares_e_funil[0])
+    assert len(figuras) == 7
+    graficos.plt.close("all")
+
+
+def test_transicoes_de_pedra_no_treino(pares_e_funil):
+    treino = pares_e_funil[0].query("conjunto == 'treino'")
+    assert analise.transicao_de_pedras(treino)["Quartzo"].to_dict() == {"Quartzo": 37, "Ágata": 57, "Ametista": 30, "Topázio": 2}
