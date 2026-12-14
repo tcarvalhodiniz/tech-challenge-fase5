@@ -76,7 +76,7 @@ Tudo roda na Databricks Free Edition, com computação serverless.
 |---|---|---|---|
 | 0 | Conta, CLI e teste de deploy na Free Edition | | concluído |
 | 1 | Estrutura do repositório | 10 | concluído |
-| 2 | Ingestão em Delta e checagens de qualidade | 2 | a fazer |
+| 2 | Ingestão em Delta e checagens de qualidade | 2 | concluído |
 | 3 | Análise exploratória, alvo e validação | 1 | a fazer |
 | 4 | Features sem vazamento | 2 | a fazer |
 | 5 | Baseline, modelos candidatos e MLflow | 3 e 4 | a fazer |
@@ -91,13 +91,22 @@ Tudo roda na Databricks Free Edition, com computação serverless.
 
 ```
 tech-challenge-fase5/
-├── notebooks/          # notebooks da Databricks, na ordem do pipeline
-├── src/                # código usado pelos notebooks, pelo app e pelos testes
-│   └── config.py       # nomes no Unity Catalog, fonte dos dados e regra do alvo
-├── tests/              # testes locais, como a validação de entrada do modelo
-├── app/                # app Streamlit que consome o endpoint
-├── docs/               # arquitetura, model card e plano de monitoramento
-│   └── evidencias/     # prints da execução na Databricks
+├── databricks.yml               # bundle: jobs do pipeline na Databricks
+├── notebooks/                   # notebooks da Databricks, na ordem do pipeline
+│   ├── 01_ingestao_raw.py       # planilha → Volume → uma tabela raw por ano
+│   └── 02_qualidade_prepared.py # raw → prepared, quarentena e registro das checagens
+├── src/                         # código usado pelos notebooks, pelo app e pelos testes
+│   ├── config.py                # nomes no Unity Catalog, fonte dos dados e regra do alvo
+│   ├── ingestao.py              # leitura da planilha e remoção de dados pessoais
+│   ├── preparacao.py            # padronização das abas de 2022 a 2025
+│   ├── qualidade.py             # checagens de qualidade
+│   └── delta.py                 # gravação das tabelas com comentários no catálogo
+├── tests/                       # testes locais com pytest
+├── app/                         # app Streamlit que consome o endpoint
+├── docs/
+│   ├── dados.md                 # fonte, tabelas, correções, checagens e dicionário
+│   └── evidencias/              # prints da execução na Databricks
+├── pytest.ini
 └── requirements.txt
 ```
 
@@ -107,7 +116,11 @@ A planilha da PEDE não fica neste repositório. Ela está no
 [repositório público da FIAP](https://github.com/FIAP/Pos_Tech_DTAT/tree/main/Fase%205/Datathon)
 e é carregada num Volume da Databricks. Os alunos já vêm anonimizados. A aba de 2025 traz o
 primeiro nome dos avaliadores, e essas colunas são descartadas na ingestão, antes de qualquer
-tabela.
+tabela. A data de nascimento fica só para ligar o aluno de 2024 ao de 2025, porque o RA
+recomeça em 2025; ela não entra no modelo nem aparece no app.
+
+As correções feitas na base (como as datas de nascimento de 2023, que vieram com dia e mês
+trocados) e as checagens de qualidade estão em [docs/dados.md](docs/dados.md).
 
 Nenhuma credencial fica no código. O acesso à Databricks usa o login da CLI.
 
@@ -121,7 +134,23 @@ Pré-requisitos:
 - Python 3.11, a mesma versão do ambiente serverless, para rodar os testes locais com
   `pip install -r requirements.txt` e `pytest`.
 
-Os comandos de cada etapa do pipeline entram nesta seção conforme os passos forem concluídos.
+Com a CLI logada, na raiz do repositório:
+
+```bash
+databricks bundle deploy
+databricks bundle run pipeline_dados
+```
+
+O `deploy` envia o código para o workspace e cria o job. O `run` executa a ingestão e as
+checagens e cria o schema `passos_magicos`, o Volume com a planilha e as tabelas descritas em
+[docs/dados.md](docs/dados.md). Se o workspace não conseguir baixar a planilha do GitHub, o job
+para e mostra o comando `databricks fs cp` para enviar o arquivo pela CLI; depois é só rodar de
+novo.
+
+Os testes locais usam dados de exemplo. Para rodar também os testes com a planilha real, coloque
+o arquivo em `data/` (a pasta fica fora do Git).
+
+Os comandos das próximas etapas entram nesta seção conforme os passos forem concluídos.
 
 ---
 
