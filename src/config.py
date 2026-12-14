@@ -42,6 +42,19 @@ CORTE_QUARTZO = 6.0
 # Validação temporal pelo ano de origem do par
 ANOS_TREINO = (2022, 2023)
 ANO_TESTE = 2024
+SEMENTE = 42
+
+# Lista de acompanhamento: parte dos alunos, do maior para o menor risco, que a equipe olharia de perto
+FRACAO_LISTA = 0.20
+
+# Critérios do quality gate. Foram definidos antes do treino, com base só nos pares de treino, e são
+# medidos uma vez no teste. A justificativa de cada um está em docs/problema.md.
+CRITERIOS = {
+    "pr_auc_acima_da_regra_simples": 0.0,  # ganho sobre ordenar os alunos pelo INDE do ano
+    "recall_minimo_na_lista": 0.50,
+    "recall_minimo_na_lista_por_genero": 0.40,
+    "ganho_minimo_de_brier": 0.0,  # sobre prever para todos a taxa de Quartzo do treino
+}
 
 # MLflow e deploy
 EXPERIMENTO = "/Shared/passos-magicos/risco-quartzo"
