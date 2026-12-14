@@ -1,0 +1,28 @@
+# Databricks Asset Bundle do projeto. O endereço do workspace vem do login da CLI.
+bundle:
+  name: passos-magicos
+
+resources:
+  jobs:
+    pipeline_dados:
+      name: passos-magicos-pipeline-dados
+      description: Ingestão da planilha da PEDE em Delta e checagens de qualidade
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: ingestao_raw
+          notebook_task:
+            notebook_path: ./notebooks/01_ingestao_raw.py
+            base_parameters:
+              id_execucao: "{{job.run_id}}"
+        - task_key: qualidade_prepared
+          depends_on:
+            - task_key: ingestao_raw
+          notebook_task:
+            notebook_path: ./notebooks/02_qualidade_prepared.py
+            base_parameters:
+              id_execucao: "{{job.run_id}}"
+
+targets:
+  dev:
+    mode: development
+    default: true
