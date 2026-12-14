@@ -133,7 +133,7 @@ tamanho da lista de 20%, e 78% dos alunos dele não chegam a Quartzo.
 
 | O que os dados mostraram | Decisão |
 |---|---|
-| IPV, IDA e IEG separam bem nos dois anos | são três das quatro features |
+| IPV, IDA e IEG separam bem nos dois anos, mas a régua deles muda | são três das quatro features, e entram como diferença para a média do ano |
 | O INDE também separa bem, mas é uma soma ponderada dos outros indicadores | fica como regra de referência, fora do modelo |
 | A defasagem é a característica com a diferença mais clara | entra medida em anos de atraso, porque a escala de fases mudou em 2025 |
 | O IPP não existe na aba de 2022 | fica fora das entradas |

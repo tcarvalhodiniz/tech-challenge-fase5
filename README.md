@@ -48,7 +48,9 @@ Quartzo no ano que vem?
 - A validação é temporal. O treino usa os pares que saem de 2022 e 2023, e o teste usa os que saem
   de 2024, como se o modelo fosse aplicado num ano que ele ainda não viu.
 - A referência a superar é simples: ordenar os alunos pelo INDE do ano. No treino, uma lista com os
-  20% de menor INDE pega 61% dos casos.
+  20% de menor INDE pega 60% dos casos.
+- O modelo escolhido é uma regressão logística com quatro features: IDA, IEG, IPV e anos de atraso. Nos
+  mesmos pares, sempre em alunos que ele não viu, a lista de 20% pega 67% dos casos.
 
 O modelo mostra quem tem mais chance de chegar a Quartzo, mas não explica por quê. A decisão
 sobre cada aluno continua com a equipe.
@@ -56,7 +58,8 @@ sobre cada aluno continua com a equipe.
 A definição completa, com a população, os critérios de aprovação do modelo e as limitações da base,
 está em [docs/problema.md](docs/problema.md). O que os dados mostraram antes do treino está em
 [docs/analise_exploratoria.md](docs/analise_exploratoria.md). As entradas do modelo e os cuidados contra
-vazamento estão em [docs/features.md](docs/features.md).
+vazamento estão em [docs/features.md](docs/features.md). Os modelos comparados, a escolha e a análise de
+erros estão em [docs/treino.md](docs/treino.md).
 
 ## 3. Arquitetura
 
@@ -86,7 +89,7 @@ Tudo roda na Databricks Free Edition, com computação serverless.
 | 2 | Ingestão em Delta e checagens de qualidade | 2 | concluído |
 | 3 | Análise exploratória, alvo e validação | 1 | concluído |
 | 4 | Features sem vazamento | 2 | concluído |
-| 5 | Baseline, modelos candidatos e MLflow | 3 e 4 | a fazer |
+| 5 | Baseline, modelos candidatos e MLflow | 3 e 4 | concluído |
 | 6 | Quality gate e registro no Unity Catalog | 5 e 6 | a fazer |
 | 7 | Deploy no Model Serving e teste de entrada inválida | 7 | a fazer |
 | 8 | App de consumo | 8 | a fazer |
@@ -104,7 +107,8 @@ tech-challenge-fase5/
 │   ├── 02_qualidade_prepared.py # raw → prepared, quarentena e registro das checagens
 │   ├── 03_alvo_e_pares.py       # prepared → pares de anos com o alvo
 │   ├── 04_analise_exploratoria.py # gráficos e testes que orientam o modelo
-│   └── 05_features.py           # prepared → features do modelo, com as conferências de vazamento
+│   ├── 05_features.py           # prepared → features do modelo, com as conferências de vazamento
+│   └── 06_treino.py             # compara os modelos, escolhe um e registra tudo no MLflow
 ├── src/                         # código usado pelos notebooks, pelo app e pelos testes
 │   ├── config.py                # nomes no Unity Catalog, fonte dos dados, alvo e critérios
 │   ├── ingestao.py              # leitura da planilha e remoção de dados pessoais
@@ -117,8 +121,14 @@ tech-challenge-fase5/
 │   ├── validacao.py             # divisões para escolher o modelo, sem usar o teste
 │   ├── metricas.py              # PR-AUC, recall na lista e regra de referência
 │   ├── avaliacao.py             # desempenho nas validações, com margem de erro
+│   ├── treino.py                # baselines, modelos candidatos, busca e regra de escolha
+│   ├── diagnostico.py           # tamanho da lista, calibração e erros do modelo escolhido
+│   ├── modelo.py                # contrato, features, previsão e explicação, como no endpoint
+│   ├── servico.py               # o modelo no formato do MLflow
+│   ├── experimento.py           # registro do treino no MLflow
 │   ├── analise.py               # estatística da análise exploratória
-│   └── graficos.py              # figuras do notebook e da documentação
+│   ├── graficos.py              # figuras da análise exploratória
+│   └── graficos_treino.py       # figuras do treino
 ├── tests/                       # testes locais com pytest
 ├── app/                         # app Streamlit que consome o endpoint
 ├── docs/
@@ -126,7 +136,8 @@ tech-challenge-fase5/
 │   ├── dados.md                 # fonte, tabelas, correções, checagens e dicionário
 │   ├── analise_exploratoria.md  # o que os dados mostraram e o que isso decide
 │   ├── features.md              # entradas do modelo, o que ficou de fora e cuidados contra vazamento
-│   ├── figuras/                 # gráficos da análise
+│   ├── treino.md                # modelos comparados, escolha, análise de erros e registro no MLflow
+│   ├── figuras/                 # gráficos da análise e do treino
 │   └── evidencias/              # prints da execução na Databricks
 ├── pytest.ini
 └── requirements.txt
@@ -154,8 +165,8 @@ Pré-requisitos:
 - conta na [Databricks Free Edition](https://www.databricks.com/learn/free-edition);
 - [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install) 1.30 ou mais
   nova, com login feito por `databricks auth login --host <endereço do seu workspace>`;
-- Python 3.11, a mesma versão do ambiente serverless, para rodar os testes locais com
-  `pip install -r requirements.txt` e `pytest`.
+- Python 3.12, para rodar os testes locais com `pip install -r requirements.txt` e `pytest`. O
+  `requirements.txt` tem as versões do ambiente serverless 4, que cada notebook pede no cabeçalho.
 
 Com a CLI logada, na raiz do repositório:
 
@@ -163,22 +174,27 @@ Com a CLI logada, na raiz do repositório:
 databricks bundle deploy
 databricks bundle run pipeline_dados
 databricks bundle run analise_exploratoria
+databricks bundle run treino
 ```
 
 O `deploy` envia o código para o workspace e cria os jobs. O `pipeline_dados` executa a ingestão, as
 checagens, a montagem dos pares e as features, e cria o schema `passos_magicos`, o Volume com a planilha
 e as tabelas descritas em [docs/dados.md](docs/dados.md). O `analise_exploratoria` lê essas tabelas e
-gera os gráficos e os testes no próprio notebook. Se o workspace não conseguir baixar a planilha do GitHub, o job
-para e mostra o comando `databricks fs cp` para enviar o arquivo pela CLI; depois é só rodar de
-novo.
+gera os gráficos e os testes no próprio notebook. O `treino` compara os modelos e registra a comparação e
+o modelo escolhido no experimento `/Shared/passos-magicos/risco-quartzo` do MLflow.
+
+Se o workspace não conseguir baixar a planilha do GitHub, o `pipeline_dados` para e mostra o comando
+`databricks fs cp` para enviar o arquivo pela CLI; depois é só rodar de novo.
 
 Os testes locais usam dados de exemplo. Para rodar também os testes com a planilha real, coloque
-o arquivo em `data/` (a pasta fica fora do Git). Com a planilha lá, as figuras da documentação são
+o arquivo em `data/` (a pasta fica fora do Git). Com a planilha lá, as figuras da análise (01 a 07) são
 geradas de novo com:
 
 ```bash
 python -m src.graficos "data/BASE DE DADOS PEDE - DATATHON.xlsx" docs/figuras
 ```
+
+As figuras do treino (08 a 11) são as que o job `treino` grava no MLflow, junto com o modelo.
 
 Os comandos das próximas etapas entram nesta seção conforme os passos forem concluídos.
 

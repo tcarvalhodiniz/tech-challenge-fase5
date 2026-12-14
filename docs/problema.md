@@ -145,7 +145,8 @@ não é promovido, e a regra simples continua sendo a melhor opção para montar
 - São poucos casos: 126 no treino e 100 no teste. As métricas têm uma margem de erro grande, e
   diferenças pequenas entre modelos podem ser acaso.
 - A frequência de Quartzo muda de ano para ano (9,1%, 10,9% e 13,8% nos três pares), e alguns
-  indicadores mudam de escala, como mostra a [análise exploratória](analise_exploratoria.md).
+  indicadores mudam de escala, como mostra a [análise exploratória](analise_exploratoria.md). Por isso o
+  modelo compara cada aluno com a média do ano dele.
 - A base é de uma única associação, em uma cidade. O modelo não deve ser levado para outro lugar sem
   ser treinado e avaliado de novo.
 - As fases de 2025 seguem outra escala. O modelo recebe o atraso do aluno em anos, que vale para as
