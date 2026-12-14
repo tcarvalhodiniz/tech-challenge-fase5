@@ -42,8 +42,22 @@ def test_regra_simples_passa_pelas_mesmas_medidas(treino):
     com_inde = treino.assign(inde=treino["ida"])
     da_regra = avaliacao.medir(avaliacao.prever_com_a_regra_simples(com_inde), com_inde)
     do_modelo = avaliacao.medir(avaliacao.prever(_Espiao, treino[["ida"]], treino, repeticoes=1), treino)
-    # O modelo falso e a regra ordenam pelo mesmo valor
-    assert da_regra == do_modelo
+    # O modelo falso e a regra ordenam pelo mesmo valor, mas só o modelo dá uma probabilidade
+    assert da_regra == {nome: valor for nome, valor in do_modelo.items() if not nome.startswith(("brier", "risco"))}
+    assert {"brier_por_aluno", "brier_ano_seguinte", "risco_medio_ano_seguinte"} <= set(do_modelo)
+
+
+def test_modelo_pode_aprender_com_outra_coluna(treino):
+    class Anota(_Espiao):
+        respostas: list = []
+
+        def fit(self, X, y):
+            Anota.respostas.append(y)
+            return super().fit(X, y)
+
+    avaliacao.prever(Anota, treino[["ida"]], treino, repeticoes=1, aprende="inde_destino")
+    assert len(Anota.respostas) == 6
+    assert np.array_equal(Anota.respostas[-1], treino.loc[treino["ano"] == 2022, "inde_destino"])
 
 
 def test_reamostra_leva_os_dois_pares_do_aluno_juntos(treino):

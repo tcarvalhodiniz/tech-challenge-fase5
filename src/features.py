@@ -1,9 +1,9 @@
 """Entradas do modelo: o contrato, a transformação e a tabela de features.
 
 O modelo recebe seis campos do aluno e usa quatro features. Cada linha é calculada só com os valores
-dela, então o resultado é o mesmo no treino, com a base inteira, e no endpoint, com um aluno por vez.
-Nada aqui é aprendido com os dados: o que depende da base, como média e desvio, fica no pipeline do
-modelo, que só é ajustado com a parte de treino. As escolhas estão explicadas em docs/features.md.
+dela e com a média do ano, que o modelo leva junto. Assim o resultado é o mesmo no treino, com a base
+inteira, e no endpoint, com um aluno por vez. O que é aprendido com os alunos do treino, como a
+padronização, fica no pipeline do modelo. As escolhas estão explicadas em docs/features.md.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from . import config, pares, preparacao
 
 # O que o modelo recebe: (nome, tipo, mínimo, máximo, descrição)
 CONTRATO = [
-    ("ano", "INT", config.ANOS[0], None, "Ano da PEDE, que define a escala de fases"),
+    ("ano", "INT", config.ANOS[0], config.ANOS[-1], "Ano da PEDE, que define a escala de fases e a média de comparação"),
     ("idade", "INT", 6, 25, "Idade que o aluno completa no ano"),
     ("fase", "INT", 0, 10, "Fase do aluno na escala do ano, com 0 para Alfa"),
     ("ida", "DOUBLE", 0, 10, "Indicador de desempenho acadêmico"),
@@ -46,12 +46,12 @@ ATRASO_ACEITO = (-5, 8)
 CHAVE = ["id_aluno", "ano"]
 COLUNAS = [
     ("id_aluno", "STRING", "Aluno, com o mesmo id da pares_alvo. Junto com o ano, é a chave da tabela"),
-    ("ano", "INT", "Ano da PEDE de onde saem os valores. O modelo usa só para saber a escala de fases"),
+    ("ano", "INT", "Entrada do modelo: ano da PEDE de onde saem os valores. Define a escala de fases e a média de comparação"),
     ("idade", "INT", "Entrada do modelo: idade que o aluno completa no ano (ano da PEDE menos ano de nascimento)"),
     ("fase", "INT", "Entrada do modelo: fase do aluno na escala do ano, com 0 para Alfa"),
-    ("ida", "DOUBLE", "Entrada e feature: indicador de desempenho acadêmico, com uma casa decimal"),
-    ("ieg", "DOUBLE", "Entrada e feature: indicador de engajamento, com uma casa decimal"),
-    ("ipv", "DOUBLE", "Entrada e feature: indicador de ponto de virada, com uma casa decimal"),
+    ("ida", "DOUBLE", "Entrada do modelo: indicador de desempenho acadêmico, com uma casa. Entra como diferença para a média do ano"),
+    ("ieg", "DOUBLE", "Entrada do modelo: indicador de engajamento, com uma casa. Entra como diferença para a média do ano"),
+    ("ipv", "DOUBLE", "Entrada do modelo: indicador de ponto de virada, com uma casa. Entra como diferença para a média do ano"),
     ("anos_atraso", "DOUBLE", "Feature: idade do aluno menos a idade esperada para a fase. Negativo é adiantado"),
     ("inde", "DOUBLE", "Referência, fora do modelo: INDE do ano, usado na regra simples"),
     ("pedra", "STRING", "Referência, fora do modelo: pedra do ano"),
@@ -74,10 +74,31 @@ def idade_esperada(ano, fase) -> np.ndarray:
 
 
 def montar(entradas: pd.DataFrame) -> pd.DataFrame:
-    """As quatro features de cada linha. É o primeiro passo do modelo, no treino e na previsão."""
+    """Os três indicadores arredondados e os anos de atraso de cada linha, como ficam na tabela."""
     saida = entradas[INDICADORES].astype("float64").round(CASAS_DECIMAIS)
     saida["anos_atraso"] = entradas["idade"].to_numpy(dtype=float) - idade_esperada(entradas["ano"], entradas["fase"])
     return saida[FEATURES]
+
+
+def medias_do_ano(tabela: pd.DataFrame) -> pd.DataFrame:
+    """Média de IDA, IEG e IPV em cada ano, com todos os alunos que podem receber previsão.
+
+    Não usa o alvo, e já é conhecida quando a previsão é feita. Fica com uma casa, como os indicadores,
+    para as decimais da diferença não indicarem o ano.
+    """
+    return tabela.groupby("ano")[INDICADORES].mean().round(CASAS_DECIMAIS)
+
+
+def para_o_modelo(entradas: pd.DataFrame, medias: pd.DataFrame) -> pd.DataFrame:
+    """As quatro features como o modelo usa. É o primeiro passo dele, no treino e na previsão.
+
+    A régua de IDA, IEG e IPV muda de um ano para outro. Por isso eles entram em pontos acima ou abaixo
+    da média do ano. O atraso já é medido em anos e não precisa disso.
+    """
+    saida = montar(entradas)
+    do_ano = medias.loc[entradas["ano"].astype(int), INDICADORES].to_numpy()
+    saida[INDICADORES] = (saida[INDICADORES] - do_ano).round(CASAS_DECIMAIS)
+    return saida
 
 
 def problemas(entradas: pd.DataFrame) -> pd.Series:
@@ -95,10 +116,9 @@ def problemas(entradas: pd.DataFrame) -> pd.Series:
     valores = {}
     for nome, tipo, minimo, maximo, _ in CONTRATO:
         valor = valores[nome] = pd.to_numeric(entradas[nome], errors="coerce").astype("float64")
-        faixa = f"de {minimo} em diante" if maximo is None else f"de {minimo} a {maximo}"
-        fora = (valor < minimo) | (valor > (np.inf if maximo is None else maximo)) | np.isinf(valor)
+        fora = (valor < minimo) | (valor > maximo)
         anotar(valor.isna(), f"{nome} está vazio ou não é um número")
-        anotar(fora, f"{nome} precisa ir {faixa}")
+        anotar(fora, f"{nome} precisa ir de {minimo} a {maximo}")
         if tipo == "INT":
             anotar(valor.notna() & ~fora & (valor % 1 != 0), f"{nome} precisa ser um número inteiro")
 

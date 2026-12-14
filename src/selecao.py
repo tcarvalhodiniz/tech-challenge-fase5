@@ -1,7 +1,7 @@
 """Testes que levaram às quatro features do modelo. Usam só os pares de treino.
 
-Cada conjunto de colunas passa pelas duas validações com dois modelos simples, um linear e um de
-árvores, para a escolha não depender do tipo de modelo. O modelo final é escolhido depois, no treino.
+Cada teste passa pelas duas validações com dois modelos simples, um linear e um de árvores, para a
+escolha não depender do tipo de modelo. O modelo final é escolhido depois, no treino.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from . import analise, avaliacao, config, validacao
-from .features import FEATURES, INDICADORES
+from .features import FEATURES, INDICADORES, montar, para_o_modelo
 
 REGRA_SIMPLES = "Regra simples: menor INDE"
 ESCOLHIDO = "IDA, IEG, IPV e anos de atraso"
@@ -28,21 +28,29 @@ CONJUNTOS = {
     "+ gênero e tipo de escola": FEATURES + ["menina", "escola_privada"],
 }
 
+MEDIDAS = ["pr_auc_por_aluno", "recall_por_aluno", "pr_auc_ano_seguinte", "recall_ano_seguinte"]
+
 # Acima destes limites, a coluna sozinha entrega a resposta ou o ano de origem, e não pode ser feature
 LIMITE_DO_ALVO = 0.95
 LIMITE_DO_ANO = 0.90
 
 
-def candidatas(pares: pd.DataFrame) -> pd.DataFrame:
+def candidatas(pares: pd.DataFrame, medias: pd.DataFrame) -> pd.DataFrame:
     """As quatro features e as outras colunas testadas, todas do ano de origem.
 
-    Recebe os pares já com as features (features.juntar_aos_pares).
+    Recebe os pares já com as entradas (features.juntar_aos_pares). As outras notas e indicadores também
+    entram como diferença para a média do ano, para a comparação ser justa com eles.
     """
-    X = pares[FEATURES].astype("float64")
-    for coluna in ("defasagem", "fase", "nota_mat", "nota_por", "inde", "ips"):
+    def diferenca(valores: pd.Series) -> pd.Series:
+        return valores - valores.groupby(pares["ano"]).transform("mean")
+
+    X = para_o_modelo(pares, medias)
+    for coluna in ("defasagem", "fase"):
         X[coluna] = pares[coluna].astype("float64")
+    for coluna in ("nota_mat", "nota_por", "inde", "ips"):
+        X[coluna] = diferenca(pares[coluna].astype("float64"))
     iaa = pares["iaa"].astype("float64")
-    X["iaa_respondido"] = iaa.where(iaa > 0)  # IAA zero é de quem não respondeu
+    X["iaa_respondido"] = diferenca(iaa.where(iaa > 0))  # IAA zero é de quem não respondeu
     X["iaa_sem_resposta"] = (iaa == 0).astype(float)
     # O ano de ingresso foi cortado em 2021 na aba de 2024, então só dá para comparar até 3 anos
     X["tempo_no_programa"] = (pares["ano"] - pares["ano_ingresso"]).clip(upper=3).astype("float64")
@@ -67,13 +75,34 @@ def _modelos() -> dict:
     }
 
 
-def comparar(pares: pd.DataFrame, conjuntos: dict[str, list[str]] = CONJUNTOS, repeticoes: int = avaliacao.REPETICOES) -> pd.DataFrame:
+def comparar_formas(pares: pd.DataFrame, medias: pd.DataFrame, repeticoes: int = avaliacao.REPETICOES) -> pd.DataFrame:
+    """Os dois modelos com o valor original dos indicadores e com a diferença para a média do ano.
+
+    O risco médio previsto para o ano seguinte deveria ficar perto da taxa observada. Quando a régua
+    muda e o modelo não sabe, ele erra o nível do risco da turma inteira.
+    """
+    parte = validacao.temporal(pares)[1]
+    linhas = []
+    for forma, X in {"valor do ano": montar(pares), "diferença para a média do ano": para_o_modelo(pares, medias)}.items():
+        for modelo, criar in _modelos().items():
+            medidas = avaliacao.medir(avaliacao.prever(criar, X, pares, repeticoes), pares)
+            linhas.append({
+                "forma": forma, "modelo": modelo,
+                **{nome: medidas[nome] for nome in ("pr_auc_por_aluno", "pr_auc_ano_seguinte", "brier_por_aluno", "brier_ano_seguinte", "risco_medio_ano_seguinte")},
+                "taxa_observada_ano_seguinte": float(pares["alvo"].iloc[parte].mean()),
+            })
+    return pd.DataFrame(linhas)
+
+
+def comparar(
+    pares: pd.DataFrame, medias: pd.DataFrame, conjuntos: dict[str, list[str]] = CONJUNTOS, repeticoes: int = avaliacao.REPETICOES,
+) -> pd.DataFrame:
     """Desempenho médio dos dois modelos com cada conjunto de colunas, com a regra simples na primeira linha.
 
     As colunas `dif_` trazem a diferença para o conjunto escolhido e o intervalo de 95% dela. Se o
     intervalo passa por zero, a diferença pode ser acaso.
     """
-    X = candidatas(pares)
+    X = candidatas(pares, medias)
     previsoes = {REGRA_SIMPLES: [avaliacao.prever_com_a_regra_simples(pares)]}
     for nome, colunas in conjuntos.items():
         previsoes[nome] = [avaliacao.prever(criar, X[colunas], pares, repeticoes) for criar in _modelos().values()]
@@ -86,12 +115,12 @@ def comparar(pares: pd.DataFrame, conjuntos: dict[str, list[str]] = CONJUNTOS, r
     medidas = {nome: pd.DataFrame([avaliacao.medir(p, pares) for p in lista]).mean() for nome, lista in previsoes.items()}
     linhas = []
     for nome in previsoes:
-        linha = {"conjunto": nome, "colunas": len(conjuntos.get(nome, [])), **medidas[nome]}
+        linha = {"conjunto": nome, "colunas": len(conjuntos.get(nome, [])), **medidas[nome][MEDIDAS]}
         for divisao in ("por_aluno", "ano_seguinte"):
             medida = f"pr_auc_{divisao}"
             linha[f"dif_{divisao}"] = medidas[nome][medida] - medidas[ESCOLHIDO][medida]
             sorteadas = variacao[nome][medida] - variacao[ESCOLHIDO][medida]
-            linha[f"dif_{divisao}_de"], linha[f"dif_{divisao}_ate"] = np.percentile(sorteadas, [2.5, 97.5])
+            linha[f"dif_{divisao}_de"], linha[f"dif_{divisao}_ate"] = avaliacao.intervalo(sorteadas)
         linhas.append(linha)
     return pd.DataFrame(linhas)
 
@@ -115,11 +144,11 @@ def auc_do_ano(valores, pares: pd.DataFrame) -> float:
     return float(roc_auc_score(ultimo_ano, previsto))
 
 
-def sinais_de_vazamento(pares: pd.DataFrame) -> pd.DataFrame:
+def sinais_de_vazamento(pares: pd.DataFrame, medias: pd.DataFrame) -> pd.DataFrame:
     """Para cada coluna testada, quanto ela sozinha separa o alvo e quanto entrega o ano de origem."""
     from sklearn.metrics import roc_auc_score
 
-    X, alvo = candidatas(pares), pares["alvo"].to_numpy(dtype=int)
+    X, alvo = candidatas(pares, medias), pares["alvo"].to_numpy(dtype=int)
     linhas = []
     for coluna in X.columns:
         valores = X[coluna].fillna(X[coluna].median())
