@@ -16,6 +16,7 @@ from .ingestao import sem_acento
 
 # Em 2025 a escala de fases mudou: passou a ter uma fase por ano escolar (0 a 10), mais as fases 11 a 13.
 ANO_ESCALA_NOVA = 2025
+FASE_CASA_MAGICA = 11
 
 # Na aba de 2023, as datas de nascimento que o Excel reconheceu como data vieram com dia e mês
 # trocados. As outras vieram como texto no formato M/D/AAAA.
@@ -35,7 +36,7 @@ COLUNAS = [
     ("ano_nascimento", "INT", "Ano de nascimento"),
     ("data_nascimento", "DATE", "Data de nascimento (2023 a 2025), usada só para ligar 2024 a 2025"),
     ("idade", "INT", "Idade informada na planilha"),
-    ("ano_ingresso", "INT", "Ano de entrada na Passos Mágicos"),
+    ("ano_ingresso", "INT", "Ano de entrada na Passos Mágicos. Em 2024 e 2025, quem entrou antes de 2021 aparece como 2021"),
     ("tipo_escola", "STRING", "publica, privada, concluiu_em, universitario ou outra"),
     ("escala_fase", "STRING", "ate_2024 (fases 0 a 9) ou desde_2025 (fases 0 a 13)"),
     ("fase", "INT", "Fase do aluno, 0 para ALFA, na escala do ano"),
@@ -157,6 +158,12 @@ def converter_data_nascimento(valor, ano: int) -> date | None:
     except ValueError:
         return None
     return None
+
+
+def casa_magica(df: pd.DataFrame) -> pd.Series:
+    """Alunos da Casa Mágica, que deixaram os programas regulares e têm outra fórmula de INDE."""
+    na_fase = (df["fase"] == FASE_CASA_MAGICA).fillna(False).astype(bool)
+    return (df["escala_fase"] == "desde_2025") & na_fase
 
 
 def _inteiro(serie: pd.Series) -> pd.Series:

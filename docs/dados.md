@@ -1,8 +1,8 @@
 # Dados e qualidade
 
 Este documento descreve de onde vêm os dados, como eles são gravados na Databricks, o que muda
-entre a planilha e a tabela usada pelo modelo e quais checagens de qualidade rodam a cada
-execução do pipeline.
+entre a planilha e a tabela usada pelo modelo, quais checagens de qualidade rodam a cada execução
+do pipeline e como o mesmo aluno é acompanhado de um ano para outro.
 
 ## 1. Fonte
 
@@ -23,9 +23,9 @@ hash e para se o arquivo for outro, porque todas as regras abaixo foram conferid
 
 ## 2. Tabelas no Unity Catalog
 
-Tudo fica no schema `workspace.passos_magicos`. O job `passos-magicos-pipeline-dados` tem duas
-tarefas: `ingestao_raw` (notebook `01_ingestao_raw`) e `qualidade_prepared` (notebook
-`02_qualidade_prepared`).
+Tudo fica no schema `workspace.passos_magicos`. O job `passos-magicos-pipeline-dados` tem três
+tarefas, uma para cada notebook: `ingestao_raw` (`01_ingestao_raw`), `qualidade_prepared`
+(`02_qualidade_prepared`) e `alvo_e_pares` (`03_alvo_e_pares`).
 
 | Objeto | O que guarda | Como é gravado |
 |---|---|---|
@@ -34,6 +34,8 @@ tarefas: `ingestao_raw` (notebook `01_ingestao_raw`) e `qualidade_prepared` (not
 | `pede_prepared` | um registro por aluno e ano, com as mesmas colunas em todos os anos | sobrescrito a cada execução |
 | `pede_quarentena` | linhas reprovadas nas checagens bloqueantes, com o motivo | sobrescrito a cada execução |
 | `qualidade_checagens` | a contagem de cada checagem, por execução e ano | acrescentado a cada execução |
+| `pares_alvo` | um par de anos seguidos por linha: indicadores do ano de origem e alvo do ano seguinte | sobrescrito a cada execução |
+| `pares_funil` | quantos alunos restam em cada etapa da montagem dos pares | sobrescrito a cada execução |
 
 Nas tabelas raw, cada coluna leva no comentário o nome original da planilha, e cada linha leva
 a linha da aba de origem, o hash do arquivo, o id da execução do job e o horário da gravação.
@@ -46,8 +48,12 @@ real dos avaliadores (nos outros anos eles aparecem como "Avaliador-N"). As colu
 aluno e de avaliador são descartadas na ingestão, antes de qualquer tabela ser gravada.
 
 A data de nascimento fica na prepared por um motivo só: o RA recomeça em 2025, e é a data de
-nascimento, junto com o gênero, que liga o aluno de 2024 ao de 2025. Ela não entra como feature
-do modelo e não aparece no app.
+nascimento, junto com o gênero e o INDE, que liga o aluno de 2024 ao de 2025. Da `pares_alvo` em
+diante, nenhuma tabela tem o ano ou a data de nascimento.
+
+Nessas tabelas o aluno é identificado por um `id_aluno` que vale para os quatro anos (seção 8). Ele
+usa o número do RA, que já é um código sem nome. Mantive essa ligação de propósito: quem recebe a
+lista de alunos em risco precisa conseguir achar cada um na planilha.
 
 ## 4. Da raw para a prepared
 
@@ -82,6 +88,13 @@ equivalência entre as fases das duas escalas.
 
 Para o treino e o teste isso não pesa, porque as features vêm sempre do ano de origem do par
 (2022, 2023 ou 2024). O cuidado fica para a inferência com dados de 2025.
+
+### Ano de ingresso
+
+Nas abas de 2024 e 2025, o ano de ingresso mais antigo é 2021. Nas de 2022 e 2023, ele vai até 2016.
+Dos 765 alunos que estão em 2023 e em 2024, 189 entraram antes de 2021 pela aba de 2023 e aparecem
+com 2021 na de 2024. A prepared guarda o valor de cada aba. Para comparar os anos, o tempo no
+programa precisa ser limitado a 3 anos, que é o máximo que a aba de 2024 permite calcular.
 
 ### Casa Mágica (fase 11 de 2025)
 
@@ -147,7 +160,7 @@ só mede, para acompanhar a base de uma execução para outra.
 | `nulos:<coluna>` | perfil | nulos em gênero, idade, ingresso, escola, fase, fase ideal, defasagem, nos sete indicadores, no INDE e na pedra |
 | `pedra:<pedra>` | perfil | alunos em cada pedra, de onde vem o alvo |
 
-Os tipos de cada coluna da prepared ficam fixos no esquema gravado no catálogo (seção 8). Se um
+Os tipos de cada coluna da prepared ficam fixos no esquema gravado no catálogo (seção 9). Se um
 valor não couber no tipo, a gravação falha.
 
 Linhas com falha bloqueante vão para `pede_quarentena`. Se mais de 2% das linhas cair na
@@ -212,10 +225,40 @@ Três avisos merecem nota:
 - Os 2 avisos de possível aluno repetido são o RA-325 (fase 2) e o RA-536 (fase 3) de 2025:
   mesma data de nascimento, gênero, ano de ingresso, indicadores, notas e INDE (8,54). É o único
   caso nos quatro anos, e os dois se ligam ao mesmo aluno de 2024. Não dá para saber qual RA está
-  certo, então as duas linhas ficam na prepared, e a montagem dos pares precisa garantir que um
-  aluno de 2024 não se ligue a duas linhas de 2025.
+  certo, então as duas linhas ficam na prepared, e o aluno entra uma vez só nos pares (seção 8).
 
-## 8. Dicionário da `pede_prepared`
+Dois indicadores também merecem cuidado, mesmo sem erro de digitação. Em 2023, 28% dos alunos têm IPS
+abaixo de 3 e 20% têm IAA igual a zero, muito mais que nos outros anos. A
+[análise exploratória](analise_exploratoria.md) mostra as distribuições e o que fiz com isso.
+
+## 8. O mesmo aluno em anos diferentes
+
+O modelo precisa saber onde o aluno estava em um ano e onde ficou no seguinte. De 2022 a 2024 o RA é
+o mesmo, e basta ele para ligar as abas. Em 2025 a numeração recomeça: o RA-1 de 2025 é outra pessoa.
+
+Para ligar 2024 a 2025, uso três informações que aparecem nas duas abas: gênero, data de nascimento e
+INDE de 2024. Só com gênero e nascimento, 117 alunos de 2025 teriam mais de um candidato; o INDE
+resolve todos. Os 754 alunos de 2025 que têm o INDE de 2024 preenchido foram ligados, sem nenhum caso
+em aberto. Os outros 308 não têm INDE de 2024 na aba, e 295 deles entraram no programa em 2025.
+
+Cada aluno recebe um `id_aluno` que vale para os quatro anos: `A-n` é o RA-n de 2022 a 2024, e `B-n` é
+o RA-n de quem só aparece em 2025. O RA-325 e o RA-536 de 2025, que são o mesmo aluno, ficam com o
+mesmo id. Como as duas linhas têm a mesma pedra, o par é mantido uma vez.
+
+Conferi as ligações com informações que não foram usadas para ligar:
+
+- nos pares ligados pelo RA (2022 → 2023 e 2023 → 2024), a aba do ano seguinte registra o INDE do ano
+  anterior, e ele é igual ao INDE da origem em todos os 1.248 pares;
+- nos 754 alunos ligados entre 2024 e 2025, o ano de ingresso é o mesmo em 752, e os outros dois
+  diferem em um ano.
+
+O notebook `03_alvo_e_pares` repete a conferência do INDE a cada execução, junto com outras quatro:
+aluno repetido no mesmo ano, destino que não é o ano seguinte, origem sem INDE e alvo diferente da
+pedra publicada. Se algum par falhar, o job para e a tabela não é atualizada.
+
+Quem entra nos pares, o alvo e a divisão entre treino e teste estão em [problema.md](problema.md).
+
+## 9. Dicionário da `pede_prepared`
 
 | Coluna | Tipo | Descrição |
 |---|---|---|
@@ -225,7 +268,7 @@ Três avisos merecem nota:
 | `ano_nascimento` | INT | Ano de nascimento |
 | `data_nascimento` | DATE | Data de nascimento (2023 a 2025), usada só para ligar 2024 a 2025 |
 | `idade` | INT | Idade informada na planilha |
-| `ano_ingresso` | INT | Ano de entrada na Passos Mágicos |
+| `ano_ingresso` | INT | Ano de entrada na Passos Mágicos. Em 2024 e 2025, quem entrou antes de 2021 aparece como 2021 |
 | `tipo_escola` | STRING | publica, privada, concluiu_em, universitario ou outra |
 | `escala_fase` | STRING | ate_2024 (fases 0 a 9) ou desde_2025 (fases 0 a 13) |
 | `fase` | INT | Fase do aluno, 0 para ALFA, na escala do ano |
@@ -249,3 +292,20 @@ Três avisos merecem nota:
 | `_linha` | INT | Linha na aba de origem, para rastrear até a tabela raw |
 
 As descrições acima também ficam como comentário de cada coluna no Unity Catalog.
+
+## 10. Dicionário da `pares_alvo`
+
+A tabela leva todas as colunas da prepared do ano de origem, menos `ra`, `ano_nascimento` e
+`data_nascimento`, e acrescenta estas:
+
+| Coluna | Tipo | Descrição |
+|---|---|---|
+| `id_aluno` | STRING | Aluno nos quatro anos: A-n é o RA-n de 2022 a 2024; B-n é o RA-n de quem só aparece em 2025 |
+| `ano` | INT | Ano de origem, de onde saem as entradas do modelo |
+| `conjunto` | STRING | treino (origem em 2022 e 2023) ou teste (origem em 2024) |
+| `_linha` | INT | Linha do aluno na aba do ano de origem |
+| `ano_destino` | INT | Ano seguinte. Daqui para baixo, nada pode ser entrada do modelo |
+| `inde_destino` | DOUBLE | INDE do ano seguinte |
+| `pedra_destino` | STRING | Pedra do ano seguinte, como publicada na planilha |
+| `alvo` | INT | 1 se o aluno está em Quartzo no ano seguinte, 0 se está em outra pedra |
+| `_linha_destino` | INT | Linha do aluno na aba do ano seguinte |

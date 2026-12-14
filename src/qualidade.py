@@ -12,7 +12,7 @@ from __future__ import annotations
 import pandas as pd
 
 from . import config
-from .preparacao import INDICADORES, NOTAS
+from .preparacao import INDICADORES, NOTAS, casa_magica
 
 COLUNAS_ESCALA = INDICADORES + NOTAS + ["inde", "inde_ano_anterior"]
 
@@ -32,7 +32,6 @@ FASE_MAXIMA = {"ate_2024": 9, "desde_2025": 13}
 PESOS_INDE = {"ian": 0.1, "ida": 0.2, "ieg": 0.2, "iaa": 0.1, "ips": 0.1, "ipp": 0.1, "ipv": 0.2}
 PESOS_INDE_CASA_MAGICA = {"ida": 0.5, "ieg": 0.1, "iaa": 0.1, "ips": 0.1, "ipp": 0.1, "ipv": 0.1}
 ULTIMA_FASE_FORMULA_PADRAO = {"ate_2024": 7, "desde_2025": 10}
-FASE_CASA_MAGICA = 11
 TOLERANCIA_INDE = 0.02
 
 # Colunas que, iguais no mesmo ano com RA diferente, indicam o mesmo aluno registrado duas vezes
@@ -82,9 +81,8 @@ def inde_pela_formula(df: pd.DataFrame) -> pd.Series:
     Fica nulo quando a fase não tem fórmula conhecida ou quando falta algum indicador (2022 não tem IPP).
     """
     padrao = _mascara(df["fase"] <= df["escala_fase"].map(ULTIMA_FASE_FORMULA_PADRAO))
-    casa_magica = _mascara((df["escala_fase"] == "desde_2025") & (df["fase"] == FASE_CASA_MAGICA))
     calculado = pd.Series(float("nan"), index=df.index)
-    for mascara, pesos in ((padrao, PESOS_INDE), (casa_magica, PESOS_INDE_CASA_MAGICA)):
+    for mascara, pesos in ((padrao, PESOS_INDE), (casa_magica(df), PESOS_INDE_CASA_MAGICA)):
         soma = sum(df[coluna].astype("float64") * peso for coluna, peso in pesos.items())
         calculado = calculado.mask(mascara, soma)
     return calculado
