@@ -13,7 +13,8 @@ from . import config
 def na_lista(risco, fracao: float = config.FRACAO_LISTA) -> np.ndarray:
     """Marca os alunos de maior risco que entram na lista de acompanhamento."""
     risco = np.asarray(risco, dtype=float)
-    vagas = math.ceil(len(risco) * fracao)
+    # O round evita uma vaga a mais quando a conta dá 7,000000000000001, como em 20% de 35
+    vagas = math.ceil(round(len(risco) * fracao, 6))
     marcados = np.zeros(len(risco), dtype=bool)
     marcados[np.argsort(-risco, kind="stable")[:vagas]] = True
     return marcados
@@ -58,6 +59,11 @@ def desempenho_dentro_do_ano(alvo, risco, ano) -> dict:
     alvo, risco, ano = np.asarray(alvo, dtype=int), np.asarray(risco, dtype=float), np.asarray(ano, dtype=int)
     por_ano = [desempenho_da_ordenacao(alvo[ano == a], risco[ano == a]) for a in np.unique(ano)]
     return {nome: float(np.mean([d[nome] for d in por_ano])) for nome in ("pr_auc", "roc_auc", "recall_na_lista", "precisao_na_lista")}
+
+
+def brier(alvo, risco) -> float:
+    """Erro quadrático médio da probabilidade: zero é perfeito, e quanto menor, melhor."""
+    return float(np.mean((np.asarray(risco, dtype=float) - np.asarray(alvo, dtype=float)) ** 2))
 
 
 def pr_auc_com_pesos(alvo, risco, pesos: np.ndarray) -> np.ndarray:

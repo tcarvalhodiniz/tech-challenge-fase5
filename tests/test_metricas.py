@@ -12,6 +12,7 @@ def test_lista_pega_os_de_maior_risco():
 
 def test_lista_arredonda_as_vagas_para_cima():
     assert metricas.na_lista([0.5] * 11, 0.2).sum() == 3
+    assert metricas.na_lista([0.5] * 35, 0.2).sum() == 7
 
 
 def test_desempenho_da_selecao():
@@ -37,6 +38,11 @@ def test_pr_auc_com_pesos_da_o_mesmo_que_o_scikit_learn():
     pesos = sorteio.integers(0, 4, (5, 60)).astype(float)
     esperado = [average_precision_score(alvo, risco, sample_weight=p) for p in pesos]
     assert metricas.pr_auc_com_pesos(alvo, risco, pesos) == pytest.approx(esperado)
+
+
+def test_brier():
+    assert metricas.brier([1, 0], [1.0, 0.0]) == 0
+    assert metricas.brier([1, 0, 0, 0], [0.25] * 4) == pytest.approx(0.1875)
 
 
 def test_acertar_o_ano_nao_conta_como_acerto():

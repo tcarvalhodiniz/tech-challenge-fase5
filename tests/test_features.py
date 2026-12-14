@@ -39,6 +39,21 @@ def test_modelo_recebe_so_as_quatro_features():
     assert not {"inde", "pedra", "genero", "tipo_escola", "id_aluno"} & set(features.ENTRADAS + features.FEATURES)
 
 
+def test_indicadores_entram_como_diferenca_para_a_media_do_ano():
+    populacao = _alunos(
+        {"ano": 2023, "ida": 6.0, "ieg": 8.0, "ipv": 7.0}, {"ano": 2023, "ida": 8.0, "ieg": 9.0, "ipv": 7.5},
+        {"ano": 2024, "ida": 4.0, "ieg": 6.0, "ipv": 5.0}, {"ano": 2024, "ida": 5.0, "ieg": 6.0, "ipv": 6.0},
+    )
+    medias = features.medias_do_ano(populacao)
+    assert medias.loc[2023].tolist() == [7.0, 8.5, 7.2]  # 7,25 fica com uma casa
+    X = features.para_o_modelo(_alunos({"ano": 2023, "ida": 7.5}, {"ano": 2024, "ida": 5.0}), medias)
+    # 7,5 em 2023 e 5,0 em 2024 estão os dois meio ponto acima da média
+    assert X["ida"].tolist() == [0.5, 0.5]
+    assert X.columns.tolist() == features.FEATURES
+    # O atraso já vem em anos e não muda
+    assert X["anos_atraso"].tolist() == [0.5, 0.5]
+
+
 def test_cada_linha_e_calculada_sem_olhar_as_outras():
     juntos = _alunos({"ida": 2.0}, {"ida": 9.0, "idade": 14}, {"ano": 2025, "fase": 4})
     sozinhos = pd.concat([features.montar(juntos.iloc[[i]]) for i in range(len(juntos))])
@@ -46,8 +61,8 @@ def test_cada_linha_e_calculada_sem_olhar_as_outras():
 
 
 def test_entrada_certa_nao_tem_problema():
-    entradas = _alunos({}, {"ano": 2025, "idade": 17, "fase": 10}, {"ida": 0, "ieg": 10}, {"ano": 2030, "idade": 12, "fase": 5})
-    assert features.problemas(entradas).tolist() == ["", "", "", ""]
+    entradas = _alunos({}, {"ano": 2025, "idade": 17, "fase": 10}, {"ida": 0, "ieg": 10})
+    assert features.problemas(entradas).tolist() == ["", "", ""]
 
 
 @pytest.mark.parametrize("errado, aviso", [
@@ -59,7 +74,8 @@ def test_entrada_certa_nao_tem_problema():
     ({"fase": 2.5}, "fase precisa ser um número inteiro"),
     ({"fase": 8}, "fase precisa ir de 0 a 7 até 2024"),
     ({"ano": 2025, "fase": 11}, "fase precisa ir de 0 a 10"),
-    ({"ano": 2021}, "ano precisa ir de 2022 em diante"),
+    ({"ano": 2021}, "ano precisa ir de 2022 a 2025"),
+    ({"ano": 2026}, "ano precisa ir de 2022 a 2025"),
     ({"idade": 110}, "idade precisa ir de 6 a 25"),
     ({"idade": 7, "fase": 7}, "idade e fase não combinam"),
 ])

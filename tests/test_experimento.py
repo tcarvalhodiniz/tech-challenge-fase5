@@ -1,0 +1,94 @@
+"""Testes do registro com o MLflow de verdade, em uma pasta temporária. Sem o MLflow instalado, são pulados."""
+
+import json
+
+import pandas as pd
+import pytest
+
+mlflow = pytest.importorskip("mlflow")
+
+from src import experimento, features, treino
+from src.modelo import SAIDAS, RiscoDeQuartzo
+from tests.exemplos import pares_de_exemplo
+
+
+@pytest.fixture(scope="module")
+def registro(tmp_path_factory):
+    endereco_anterior = mlflow.get_tracking_uri()
+    mlflow.set_tracking_uri(tmp_path_factory.mktemp("mlflow").as_uri())
+    mlflow.set_experiment("teste")
+    pares = pares_de_exemplo()
+    medias = features.medias_do_ano(pares)
+    X = features.para_o_modelo(pares, medias)
+    enxutos = [treino.Candidato(c.nome, c.titulo, c.criar, {k: v[:1] for k, v in c.grade.items()}, c.aprende) for c in treino.CANDIDATOS[:2]]
+    comparacao = treino.comparar(X, pares, enxutos, repeticoes=1)
+    treinados = {c.nome: treino.treinar(c.nome, comparacao.parametros[c.nome], X, pares) for c in enxutos}
+    parametros = experimento.parametros_do_treino(pares, {"workspace.passos_magicos.pares_alvo": 3})
+    ids = experimento.registrar(
+        comparacao, "regressao_logistica", treinados, medias, parametros, "Treino de teste",
+        dados=[experimento.origem(pares, "workspace.passos_magicos.pares_alvo", 3, alvo="alvo")],
+        etiquetas={"git_commit": "abc123"}, artefatos_do_escolhido={"analise": pd.DataFrame({"a": [1]})},
+    )
+    yield {"ids": ids, "comparacao": comparacao, "direto": RiscoDeQuartzo(treinados["regressao_logistica"], medias)}
+    mlflow.set_tracking_uri(endereco_anterior)
+
+
+def _run(registro, nome):
+    return mlflow.get_run(registro["ids"][nome])
+
+
+def test_run_principal_aponta_para_o_escolhido(registro):
+    principal = _run(registro, "treino")
+    assert principal.data.tags["run_escolhido"] == registro["ids"]["regressao_logistica"]
+    assert principal.data.tags["git_commit"] == "abc123"
+    assert principal.data.params["versao_pares_alvo"] == "3"
+
+
+def test_run_aponta_para_a_versao_lida_mesmo_com_conteudo_igual(registro):
+    """O MLflow junta tabelas de mesmo nome e conteúdo, então a versão precisa fazer parte do nome."""
+    pares = pares_de_exemplo()
+    with mlflow.start_run() as run:
+        mlflow.log_input(experimento.origem(pares, "workspace.passos_magicos.pares_alvo", 4, alvo="alvo"))
+    versoes = {}
+    for id_do_run in (registro["ids"]["treino"], run.info.run_id):
+        tabela = mlflow.get_run(id_do_run).inputs.dataset_inputs[0].dataset
+        versoes[tabela.name] = json.loads(tabela.source)["delta_table_version"]
+    assert versoes == {"pares_alvo@v3": 3, "pares_alvo@v4": 4}
+
+
+def test_cada_modelo_tem_um_run_dentro_do_principal(registro):
+    nomes = [treino.TAXA, treino.REGRA, "regressao_logistica", "regressao_do_inde"]
+    assert list(registro["ids"]) == ["treino", *nomes]
+    tags = {nome: _run(registro, nome).data.tags for nome in nomes}
+    assert {t["mlflow.parentRunId"] for t in tags.values()} == {registro["ids"]["treino"]}
+    assert [nome for nome in nomes if tags[nome]["escolhido"] == "sim"] == ["regressao_logistica"]
+
+
+def test_run_guarda_parametros_e_metricas_da_comparacao(registro):
+    dados = _run(registro, "regressao_logistica").data
+    linha = registro["comparacao"].modelos.set_index("modelo").loc["regressao_logistica"]
+    assert dados.params == {nome: str(valor) for nome, valor in registro["comparacao"].parametros["regressao_logistica"].items()}
+    assert dados.metrics["pr_auc_por_aluno"] == pytest.approx(linha["pr_auc_por_aluno"])
+    # A regra simples não tem Brier, e uma métrica vazia não pode ir para o MLflow
+    assert "brier_por_aluno" not in _run(registro, treino.REGRA).data.metrics
+
+
+@pytest.fixture(scope="module")
+def gravado(registro):
+    return mlflow.pyfunc.load_model(f"runs:/{registro['ids']['regressao_logistica']}/{experimento.ARTEFATO}")
+
+
+def test_modelo_gravado_preve_igual_ao_da_memoria(registro, gravado):
+    entradas = experimento.exemplo().assign(ano=2023.0, fase=2.0)
+    pd.testing.assert_frame_equal(gravado.predict(entradas), registro["direto"].prever(entradas))
+    assert gravado.metadata.get_input_schema().input_names() == features.ENTRADAS
+    assert gravado.metadata.get_output_schema().input_names() == [nome for nome, _, _ in SAIDAS]
+
+
+def test_modelo_gravado_recusa_entrada_invalida_com_o_motivo(gravado):
+    entradas = experimento.exemplo().assign(ano=2023.0, fase=2.0)
+    with pytest.raises(mlflow.MlflowException, match="linha 1: ida precisa ir de 0 a 10") as erro:
+        gravado.predict(entradas.assign(ida=65.0))
+    assert erro.value.error_code == "INVALID_PARAMETER_VALUE"
+    with pytest.raises(mlflow.MlflowException, match="ipv está vazio"):
+        gravado.predict(entradas.assign(ipv=float("nan")))

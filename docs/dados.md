@@ -87,7 +87,7 @@ ideal e defasagem de 2025 não são comparáveis com as dos anos anteriores, e a
 `escala_fase` marca a escala de cada linha (`ate_2024` ou `desde_2025`).
 
 Os pares de treino e de teste saem de 2022, 2023 e 2024, todos na escala antiga, e a previsão para 2026
-usa os dados de 2025, na escala nova. Para o modelo valer nas duas, ele recebe o atraso do aluno em anos
+usa os dados de 2025, na escala nova. Para o modelo valer nas duas, ele usa o atraso do aluno em anos
 em vez da defasagem em fases. A conta está em [features.md](features.md).
 
 Os rótulos de 2022 também são diferentes nas primeiras fases: a Alfa cobre o 2º e o 3º ano, e a fase 1,

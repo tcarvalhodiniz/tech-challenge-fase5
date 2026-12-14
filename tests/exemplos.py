@@ -5,6 +5,8 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
+from src import features
+
 
 def prepared_de_exemplo(*linhas):
     """Prepared mínima: cada linha precisa de ano e ra, e o resto tem valor padrão."""
@@ -22,13 +24,15 @@ def prepared_de_exemplo(*linhas):
 
 
 def pares_de_exemplo():
-    """150 pares de cem alunos, metade com par em 2022 e em 2023. O alvo é quem tem o IDA mais baixo."""
+    """150 pares de cem alunos, metade com par em 2022 e em 2023. O alvo é quem tem IDA abaixo de 2."""
     sorteio = np.random.default_rng(0)
     linhas = [(f"A-{i}", 2022) for i in range(75)] + [(f"A-{i}", 2023) for i in range(25, 100)]
     n = len(linhas)
     df = pd.DataFrame(linhas, columns=["id_aluno", "ano"]).assign(
-        anos_atraso=sorteio.integers(-1, 4, n), fase=sorteio.integers(0, 5, n), defasagem=-1, ano_ingresso=2021,
-        genero=sorteio.choice(["F", "M"], n), tipo_escola="publica",
+        idade=sorteio.integers(9, 15, n), fase=sorteio.integers(0, 5, n), defasagem=-1, ano_ingresso=2021,
+        genero=sorteio.choice(["F", "M"], n), tipo_escola="publica", pedra="Ametista",
         **{c: sorteio.uniform(0, 10, n).round(1) for c in ("ida", "ieg", "ipv", "ips", "iaa", "inde", "nota_mat", "nota_por")},
     )
-    return df.assign(alvo=(df["ida"].rank(pct=True) < 0.2).astype(int))
+    df["anos_atraso"] = features.montar(df)["anos_atraso"]
+    df["inde_destino"] = 5 + df["ida"] / 2
+    return df.assign(alvo=(df["inde_destino"] < 6).astype(int))

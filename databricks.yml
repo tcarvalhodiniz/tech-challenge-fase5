@@ -45,6 +45,18 @@ resources:
           notebook_task:
             notebook_path: ./notebooks/04_analise_exploratoria.py
 
+    treino:
+      name: passos-magicos-treino
+      description: Baselines, modelos candidatos e escolha do modelo, com registro no MLflow
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: treino
+          notebook_task:
+            notebook_path: ./notebooks/06_treino.py
+            base_parameters:
+              id_execucao: "{{job.run_id}}"
+              commit: "${bundle.git.commit}"
+
 targets:
   dev:
     mode: development

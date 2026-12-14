@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "4"
+# ///
 # MAGIC %md
 # MAGIC # 05 · Features
 # MAGIC
@@ -7,12 +11,13 @@
 # MAGIC
 # MAGIC O modelo usa quatro features:
 # MAGIC
-# MAGIC - IDA, IEG e IPV do ano, com uma casa decimal;
+# MAGIC - IDA, IEG e IPV, em pontos acima ou abaixo da média do ano;
 # MAGIC - anos de atraso, que é a idade que o aluno completa no ano menos a idade esperada para a fase dele.
 # MAGIC
-# MAGIC Cada linha é calculada só com os valores dela. Por isso o resultado é o mesmo aqui, com a base
-# MAGIC inteira, e no endpoint, com um aluno por vez. Média, desvio e qualquer outra conta que dependa da
-# MAGIC base ficam dentro do modelo e são aprendidas só com a parte de treino.
+# MAGIC A tabela guarda os três indicadores com uma casa decimal, sem descontar a média. Quem desconta é o
+# MAGIC modelo, que leva as médias de cada ano junto. Assim a conta é a mesma no treino, com a base inteira, e
+# MAGIC no endpoint, com um aluno por vez. O que é aprendido com os alunos, como a padronização, também fica
+# MAGIC dentro do modelo e sai só da parte de treino.
 # MAGIC
 # MAGIC As escolhas estão explicadas em `docs/features.md`.
 
@@ -48,6 +53,7 @@ print(f"{len(tabela)} linhas, {tabela['id_aluno'].nunique()} alunos")
 
 so_treino = pares_alvo[pares_alvo["conjunto"] == "treino"].reset_index(drop=True)
 treino = features.juntar_aos_pares(so_treino, tabela)
+medias = features.medias_do_ano(tabela)
 
 # COMMAND ----------
 
@@ -65,7 +71,7 @@ treino = features.juntar_aos_pares(so_treino, tabela)
 
 # COMMAND ----------
 
-sinais = selecao.sinais_de_vazamento(treino)
+sinais = selecao.sinais_de_vazamento(treino, medias)
 problemas = {**features.conferir(tabela, prepared, pares_alvo), **selecao.conferir(sinais)}
 for conferencia, quantos in problemas.items():
     print(f"{quantos:5d}  {conferencia}")
@@ -129,6 +135,9 @@ display(spark.sql(f"""
 # MAGIC
 # MAGIC São os seis campos que o modelo recebe. `features.problemas` confere cada linha e devolve, em texto,
 # MAGIC o que está errado. O endpoint vai usar a mesma função para recusar entrada inválida.
+# MAGIC
+# MAGIC O ano vai só até 2025 porque o modelo compara o aluno com a média do ano dele. Quando sair a PEDE de
+# MAGIC 2026, a média nova entra com um novo treino.
 
 # COMMAND ----------
 
@@ -145,6 +154,23 @@ display(exemplos.assign(problemas=features.problemas(exemplos).replace("", "nenh
 # COMMAND ----------
 
 # MAGIC %md
+# MAGIC ## Por que descontar a média do ano
+# MAGIC
+# MAGIC A régua dos indicadores muda de um ano para outro: a média do IEG, por exemplo, foi de 7,9 em 2022 e
+# MAGIC de 8,7 em 2023. Um modelo treinado com as notas de 2022 acha que a turma de 2023 inteira melhorou e
+# MAGIC prevê um risco baixo demais.
+# MAGIC
+# MAGIC A tabela compara as duas formas com dois modelos simples. O `risco_medio_ano_seguinte` deveria ficar
+# MAGIC perto da `taxa_observada_ano_seguinte`. No Brier, quanto menor, melhor.
+
+# COMMAND ----------
+
+display(medias.reset_index())
+display(selecao.comparar_formas(treino, medias).round(3))
+
+# COMMAND ----------
+
+# MAGIC %md
 # MAGIC ## Por que estas quatro features
 # MAGIC
 # MAGIC Cada conjunto de colunas passa pelas duas validações, com dois modelos simples (uma regressão
@@ -156,7 +182,7 @@ display(exemplos.assign(problemas=features.problemas(exemplos).replace("", "nenh
 
 # COMMAND ----------
 
-comparacao = selecao.comparar(treino)
+comparacao = selecao.comparar(treino, medias)
 display(comparacao[[c for c in comparacao.columns if not c.startswith("dif_")]].round(3))
 
 # COMMAND ----------

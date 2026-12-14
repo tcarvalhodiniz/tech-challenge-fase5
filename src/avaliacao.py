@@ -22,19 +22,23 @@ class Previsoes:
 
     por_aluno: np.ndarray  # uma linha por sorteio da divisão, uma coluna por par
     ano_seguinte: np.ndarray  # só os pares do último ano de treino; os outros ficam vazios
+    probabilidade: bool = True  # a regra simples ordena os alunos, mas não dá uma probabilidade
 
 
-def prever(criar_modelo: Callable, X: pd.DataFrame, pares: pd.DataFrame, repeticoes: int = REPETICOES) -> Previsoes:
+def prever(
+    criar_modelo: Callable, X: pd.DataFrame, pares: pd.DataFrame, repeticoes: int = REPETICOES, aprende: str = "alvo",
+) -> Previsoes:
     """Treina e prevê em cada divisão das duas validações.
 
     `criar_modelo` devolve um modelo novo a cada chamada. Tudo que ele aprende, inclusive preenchimento
-    e escala, sai só da parte de treino de cada divisão.
+    e escala, sai só da parte de treino de cada divisão. `aprende` é a coluna dos pares usada como
+    resposta no treino; a avaliação é sempre com o alvo.
     """
     X, pares = X.reset_index(drop=True), pares.reset_index(drop=True)
-    alvo = pares["alvo"].to_numpy(dtype=int)
+    resposta = pares[aprende].to_numpy()
 
     def risco(treino, parte) -> np.ndarray:
-        return criar_modelo().fit(X.iloc[treino], alvo[treino]).predict_proba(X.iloc[parte])[:, 1]
+        return criar_modelo().fit(X.iloc[treino], resposta[treino]).predict_proba(X.iloc[parte])[:, 1]
 
     por_aluno = np.empty((repeticoes, len(pares)))
     for repeticao in range(repeticoes):
@@ -52,21 +56,28 @@ def prever_com_a_regra_simples(pares: pd.DataFrame) -> Previsoes:
     _, parte = validacao.temporal(pares)
     ano_seguinte = np.full(len(pares), np.nan)
     ano_seguinte[parte] = risco[parte]
-    return Previsoes(risco[np.newaxis, :], ano_seguinte)
+    return Previsoes(risco[np.newaxis, :], ano_seguinte, probabilidade=False)
 
 
-def medir(previsoes: Previsoes, pares: pd.DataFrame) -> dict:
-    """PR-AUC e recall na lista nas duas validações."""
+def medir(previsoes: Previsoes, pares: pd.DataFrame) -> dict[str, float]:
+    """Desempenho nas duas validações.
+
+    Quando o risco é uma probabilidade, entram também o Brier e o risco médio previsto para o ano
+    seguinte, que deveria ficar perto da taxa de Quartzo observada.
+    """
     alvo = pares["alvo"].to_numpy(dtype=int)
-    sorteios = [metricas.desempenho_dentro_do_ano(alvo, risco, pares["ano"]) for risco in previsoes.por_aluno]
     parte = ~np.isnan(previsoes.ano_seguinte)
+    por_aluno = pd.DataFrame([metricas.desempenho_dentro_do_ano(alvo, risco, pares["ano"]) for risco in previsoes.por_aluno]).mean()
     ano_seguinte = metricas.desempenho_da_ordenacao(alvo[parte], previsoes.ano_seguinte[parte])
-    return {
-        "pr_auc_por_aluno": float(np.mean([s["pr_auc"] for s in sorteios])),
-        "recall_por_aluno": float(np.mean([s["recall_na_lista"] for s in sorteios])),
-        "pr_auc_ano_seguinte": ano_seguinte["pr_auc"],
-        "recall_ano_seguinte": ano_seguinte["recall_na_lista"],
-    }
+    medidas = {}
+    for medida, nome in (("pr_auc", "pr_auc"), ("roc_auc", "roc_auc"), ("recall_na_lista", "recall"), ("precisao_na_lista", "precisao")):
+        medidas[f"{nome}_por_aluno"] = float(por_aluno[medida])
+        medidas[f"{nome}_ano_seguinte"] = float(ano_seguinte[medida])
+    if previsoes.probabilidade:
+        medidas["brier_por_aluno"] = float(np.mean([metricas.brier(alvo, risco) for risco in previsoes.por_aluno]))
+        medidas["brier_ano_seguinte"] = metricas.brier(alvo[parte], previsoes.ano_seguinte[parte])
+        medidas["risco_medio_ano_seguinte"] = float(previsoes.ano_seguinte[parte].mean())
+    return medidas
 
 
 def sortear_alunos(pares: pd.DataFrame, reamostras: int = REAMOSTRAS) -> np.ndarray:
@@ -75,6 +86,12 @@ def sortear_alunos(pares: pd.DataFrame, reamostras: int = REAMOSTRAS) -> np.ndar
     chance = np.full(len(unicos), 1 / len(unicos))
     sorteio = np.random.default_rng(config.SEMENTE).multinomial(len(unicos), chance, size=reamostras)
     return sorteio[:, aluno].astype(float)
+
+
+def intervalo(valores) -> tuple[float, float]:
+    """Faixa em que uma medida cai em 95% das reamostras."""
+    de, ate = np.percentile(valores, [2.5, 97.5])
+    return float(de), float(ate)
 
 
 def pr_auc_nas_reamostras(previsoes: Previsoes, pares: pd.DataFrame, pesos: np.ndarray) -> dict[str, np.ndarray]:

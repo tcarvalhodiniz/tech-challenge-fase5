@@ -152,6 +152,12 @@ def test_features_passam_em_todas_as_conferencias(base, pares_e_funil, tabela_de
     assert set(features.conferir(tabela_de_features, base, pares_e_funil[0]).values()) == {0}
 
 
+def test_medias_do_ano_da_planilha(tabela_de_features):
+    medias = features.medias_do_ano(tabela_de_features)
+    assert medias.columns.tolist() == ["ida", "ieg", "ipv"]
+    assert medias.T.to_dict("list") == {2022: [6.1, 7.9, 7.3], 2023: [6.7, 8.7, 8.0], 2024: [6.4, 8.1, 7.4], 2025: [5.9, 8.6, 7.4]}
+
+
 @pytest.mark.parametrize("ano", [2022, 2023])
 def test_idade_esperada_repete_a_fase_ideal_da_planilha(base, ano):
     do_ano = base[pares.populacao(base) & (base["ano"] == ano) & (base["fase_ideal"] <= 7)]
@@ -162,7 +168,7 @@ def test_idade_esperada_repete_a_fase_ideal_da_planilha(base, ano):
 def test_so_o_ips_entrega_o_ano_de_origem(pares_e_funil, tabela_de_features):
     tabela, _ = pares_e_funil
     treino = features.juntar_aos_pares(tabela[tabela["conjunto"] == "treino"], tabela_de_features)
-    sinais = selecao.sinais_de_vazamento(treino)
+    sinais = selecao.sinais_de_vazamento(treino, features.medias_do_ano(tabela_de_features))
     assert set(sinais.loc[sinais["auc_do_ano"] > selecao.LIMITE_DO_ANO, "coluna"]) == {"ips", "ips_posicao"}
     assert set(selecao.conferir(sinais).values()) == {0}
 

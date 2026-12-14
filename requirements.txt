@@ -1,10 +1,11 @@
-# Ambiente serverless da Databricks (Python 3.11)
+# Mesmas versões do ambiente serverless 4 da Databricks (Python 3.12), fixado nos notebooks
 mlflow==2.22.0
-scikit-learn==1.3.0
-pandas
-openpyxl
-scipy
-matplotlib
+scikit-learn==1.6.1
+pandas==2.2.3
+numpy==2.1.3
+scipy==1.15.1
+matplotlib==3.10.0
+openpyxl==3.1.5
 
 # Testes locais
 pytest

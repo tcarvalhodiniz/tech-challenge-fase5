@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 from matplotlib import font_manager
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
+from matplotlib.textpath import text_to_path
 
 from . import analise, config
 from .preparacao import INDICADORES
@@ -37,11 +38,38 @@ def _tinta_sobre(cor) -> str:
     return FUNDO if 1.05 / (luminancia + 0.05) > (luminancia + 0.05) / 0.06 else TINTA
 
 
-def _figura(largura: float, altura: float, titulo: str, subtitulo: str, linhas=1, colunas=1, **grade):
+def quebrar(texto: str, largura: float, tamanho: float, peso: str = "normal") -> str:
+    """Quebra o texto em linhas que cabem na largura, em polegadas, todas com tamanho parecido.
+
+    Mede na fonte em uso, porque a da Databricks é mais larga que a Arial.
+    """
+    fonte = font_manager.FontProperties(family=FONTE, size=tamanho, weight=peso)
+
+    def polegadas(linha: str) -> float:
+        return text_to_path.get_text_width_height_descent(linha, fonte, ismath=False)[0] / 72
+
+    def em_linhas(limite: float) -> list[str]:
+        linhas: list[str] = []
+        for palavra in texto.split():
+            junto = f"{linhas[-1]} {palavra}" if linhas else palavra
+            if linhas and polegadas(junto) <= limite:
+                linhas[-1] = junto
+            else:
+                linhas.append(palavra)
+        return linhas
+
+    linhas = em_linhas(largura)
+    while len(linhas) > 1 and len(em_linhas(largura - 0.1)) == len(linhas):
+        largura -= 0.1
+        linhas = em_linhas(largura)
+    return "\n".join(linhas)
+
+
+def nova_figura(largura: float, altura: float, titulo: str, subtitulo: str, linhas=1, colunas=1, **grade):
     """Figura com título e subtítulo alinhados à esquerda e margens em polegadas."""
     with plt.rc_context({"font.family": FONTE}):
-        titulo = textwrap.fill(titulo, int(largura * 9.6))
-        subtitulo = textwrap.fill(subtitulo, int(largura * 14))
+        titulo = quebrar(titulo, largura - 0.4, 13, "bold")
+        subtitulo = quebrar(subtitulo, largura - 0.4, 9.5)
         topo = 0.22 + 0.25 * (titulo.count("\n") + 1) + 0.2 * (subtitulo.count("\n") + 1) + grade.pop("folga", 0.25)
         esquerda, direita, base = grade.pop("esquerda", 0.9), grade.pop("direita", 0.35), grade.pop("base", 0.65)
         fig, eixos = plt.subplots(linhas, colunas, figsize=(largura, altura), dpi=150, facecolor=FUNDO, squeeze=False, **grade)
@@ -58,13 +86,13 @@ def _figura(largura: float, altura: float, titulo: str, subtitulo: str, linhas=1
     return fig, eixos
 
 
-def _fonte(fig) -> None:
+def aplicar_fonte(fig) -> None:
     """Aplica a mesma fonte a todos os textos da figura."""
     for texto in fig.findobj(plt.Text):
         texto.set_fontfamily(FONTE)
 
 
-def _referencia(eixo, valor: float, texto: str, vertical: bool = True, **posicao) -> None:
+def linha_de_referencia(eixo, valor: float, texto: str, vertical: bool = True, **posicao) -> None:
     linha = eixo.axvline if vertical else eixo.axhline
     linha(valor, color=TINTA_2, linewidth=1.2, linestyle=(0, (5, 3)), zorder=1)
     eixo.annotate(texto, fontsize=9, color=TINTA_2, **posicao)
@@ -74,7 +102,7 @@ def saida_por_pedra(saidas: pd.DataFrame):
     """Parte dos alunos de cada pedra que não aparece no ano seguinte."""
     total = saidas.groupby("pedra")[["alunos", "sairam"]].sum().loc[analise.PEDRAS]
     taxa = total["sairam"] / total["alunos"]
-    fig, eixos = _figura(
+    fig, eixos = nova_figura(
         8, 3.1, f"{pct(taxa['Quartzo'])} dos alunos em Quartzo não aparecem na PEDE do ano seguinte",
         "Alunos com INDE em 2022, 2023 e 2024 que não estão na aba do ano seguinte, por pedra do ano.", direita=0.7, base=0.35,
     )
@@ -88,7 +116,7 @@ def saida_por_pedra(saidas: pd.DataFrame):
     eixo.set_xticks([])
     eixo.spines["bottom"].set_visible(False)
     eixo.axvline(0, color=EIXO, linewidth=1)
-    _fonte(fig)
+    aplicar_fonte(fig)
     return fig
 
 
@@ -96,7 +124,7 @@ def transicao_de_pedras(pares: pd.DataFrame):
     """Matriz com a pedra do ano nas linhas e a do ano seguinte nas colunas."""
     contagem = analise.transicao_de_pedras(pares)
     partes = contagem.div(contagem.sum(axis=1), axis=0)
-    fig, eixos = _figura(
+    fig, eixos = nova_figura(
         8, 5.1, "O risco de Quartzo cai a cada pedra, mas Ágata e Ametista somam mais casos",
         "Pares de treino; um aluno conta uma vez por ano. A porcentagem é sobre o total da linha.",
         esquerda=1.45, base=0.2, folga=0.75,
@@ -116,14 +144,14 @@ def transicao_de_pedras(pares: pd.DataFrame):
     eixo.xaxis.set_label_position("top")
     eixo.set_ylabel("Pedra no ano", fontsize=9.5, color=TINTA_2, labelpad=10)
     eixo.spines["bottom"].set_visible(False)
-    _fonte(fig)
+    aplicar_fonte(fig)
     return fig
 
 
 def inde_do_ano_seguinte(pares: pd.DataFrame):
     """Dispersão do INDE do ano contra o do ano seguinte, com a reta de regressão."""
     reta = analise.regressao_do_inde(pares)
-    fig, eixos = _figura(
+    fig, eixos = nova_figura(
         8, 5.4, f"O INDE do ano explica {pct(reta['r2'])} da variação do INDE do ano seguinte",
         "Pares de treino, um ponto por aluno e ano. A reta é uma regressão linear simples.", folga=0.5,
     )
@@ -134,7 +162,7 @@ def inde_do_ano_seguinte(pares: pd.DataFrame):
     limites = (2.8, 9.8)
     x = np.array([pares["inde"].min(), pares["inde"].max()])
     eixo.plot(x, reta["intercepto"] + reta["inclinacao"] * x, color=TINTA, linewidth=2, solid_capstyle="round", zorder=4)
-    _referencia(eixo, config.CORTE_QUARTZO, "Corte de Quartzo: INDE 6", vertical=False, xy=(limites[1], config.CORTE_QUARTZO),
+    linha_de_referencia(eixo, config.CORTE_QUARTZO, "Corte de Quartzo: INDE 6", vertical=False, xy=(limites[1], config.CORTE_QUARTZO),
                 xytext=(-4, -6), textcoords="offset points", ha="right", va="top")
     eixo.set_xlim(limites)
     eixo.set_ylim(limites)
@@ -142,7 +170,7 @@ def inde_do_ano_seguinte(pares: pd.DataFrame):
     eixo.set_xlabel("INDE no ano", fontsize=10, color=TINTA_2)
     eixo.set_ylabel("INDE no ano seguinte", fontsize=10, color=TINTA_2)
     eixo.legend(loc="lower left", bbox_to_anchor=(-0.01, 1.0), ncols=2, frameon=False, fontsize=9.5, labelcolor=TINTA, handletextpad=0.2, borderaxespad=0.2)
-    _fonte(fig)
+    aplicar_fonte(fig)
     return fig
 
 
@@ -150,7 +178,7 @@ def separacao_dos_indicadores(separacao: pd.DataFrame):
     """AUC de cada indicador sozinho, com um ponto por ano de origem."""
     tabela = separacao.pivot(index="indicador", columns="ano", values="auc")
     tabela = tabela.loc[tabela.mean(axis=1).sort_values().index]
-    fig, eixos = _figura(
+    fig, eixos = nova_figura(
         8, 4.4, "INDE, IPV e IDA separam melhor quem chega a Quartzo",
         "Pares de treino. Chance de um aluno que chega a Quartzo ter valor menor que o de um que não chega (AUC). "
         "O IPP não existe na aba de 2022.", esquerda=0.75, folga=0.5, base=0.45,
@@ -167,14 +195,14 @@ def separacao_dos_indicadores(separacao: pd.DataFrame):
         if linha.max() - linha.min() < 0.005 and linha.notna().all():
             eixo.plot(linha.mean(), posicao, marker="o", markersize=9.6, fillstyle="left", markerfacecolor=AZUL,
                       markerfacecoloralt=LARANJA, markeredgecolor=FUNDO, markeredgewidth=1.6, linestyle="none", zorder=4)
-    _referencia(eixo, 0.5, "0,5: não separa", xy=(0.5, len(y) - 0.55), xytext=(5, 0), textcoords="offset points", va="center")
+    linha_de_referencia(eixo, 0.5, "0,5: não separa", xy=(0.5, len(y) - 0.55), xytext=(5, 0), textcoords="offset points", va="center")
     eixo.set_yticks(y, [i.upper() for i in tabela.index], color=TINTA, fontsize=10.5)
     eixo.set_ylim(-0.6, len(y) - 0.3)
     eixo.set_xlim(0.48, 0.9)
     eixo.set_xticks(np.arange(0.5, 0.91, 0.1), [f"{v:.1f}".replace(".", ",") for v in np.arange(0.5, 0.91, 0.1)])
     eixo.grid(axis="x", color=GRADE, linewidth=0.8)
     eixo.legend(loc="lower left", bbox_to_anchor=(-0.01, 1.0), ncols=2, frameon=False, fontsize=9.5, labelcolor=TINTA, handletextpad=0.2, borderaxespad=0.2)
-    _fonte(fig)
+    aplicar_fonte(fig)
     return fig
 
 
@@ -191,7 +219,7 @@ def taxa_por_grupo(pares: pd.DataFrame, grupos: list[str], destaque: str = "Defa
             y += 1
         y += 0.45
     atrasados = analise.taxa_por_grupo(dados, "Defasagem")["taxa"].iloc[0]
-    fig, eixos = _figura(
+    fig, eixos = nova_figura(
         8, 1.35 + 0.26 * y, f"{pct(atrasados)} dos alunos com 2 anos ou mais de defasagem chegam a Quartzo",
         "Pares de treino. Ponto: parte dos alunos do grupo que está em Quartzo no ano seguinte. Linha: intervalo de 95%.",
         esquerda=2.25, folga=0.35, base=0.4,
@@ -208,13 +236,13 @@ def taxa_por_grupo(pares: pd.DataFrame, grupos: list[str], destaque: str = "Defa
         eixo.scatter(linha["taxa"], posicao, s=58, color=cor, edgecolor=FUNDO, linewidth=1.5, zorder=3)
         eixo.annotate(rotulo, (0, posicao), xycoords=("axes fraction", "data"), xytext=(-8, 0), textcoords="offset points",
                       fontsize=10, color=TINTA, ha="right", va="center")
-    _referencia(eixo, geral, f"Todos: {pct(geral, 1)}", xy=(geral, -0.9), xytext=(5, 0), textcoords="offset points", va="center")
+    linha_de_referencia(eixo, geral, f"Todos: {pct(geral, 1)}", xy=(geral, -0.9), xytext=(5, 0), textcoords="offset points", va="center")
     eixo.set_ylim(y - 0.6, -1.4)
     eixo.set_xlim(0, 0.32)
     eixo.set_xticks(np.arange(0, 0.31, 0.1), [pct(v) for v in np.arange(0, 0.31, 0.1)])
     eixo.set_yticks([])
     eixo.grid(axis="x", color=GRADE, linewidth=0.8)
-    _fonte(fig)
+    aplicar_fonte(fig)
     return fig
 
 
@@ -222,7 +250,7 @@ def mudanca_de_escala(prepared: pd.DataFrame, indicadores: tuple[str, ...] = ("i
     """Distribuição dos indicadores por ano, com o ano atípico em destaque."""
     com_inde = prepared[prepared["inde"].notna()]
     do_ano = com_inde[com_inde["ano"] == destaque]
-    fig, eixos = _figura(
+    fig, eixos = nova_figura(
         8, 4.1, f"Em {destaque}, {pct((do_ano['ips'] < 3).mean())} dos alunos têm IPS abaixo de 3 e {pct((do_ano['iaa'] == 0).mean())} têm IAA zero",
         "Parte dos alunos com INDE em cada faixa de 1 ponto do indicador, por ano.", len(indicadores), len(config.ANOS),
         sharex=True, sharey=True, folga=0.5, esquerda=0.95, base=0.4,
@@ -243,7 +271,7 @@ def mudanca_de_escala(prepared: pd.DataFrame, indicadores: tuple[str, ...] = ("i
             if j == 0:
                 eixo.set_ylabel(indicador.upper(), fontsize=10.5, color=TINTA, rotation=0, ha="right", va="center", labelpad=6)
     fig.subplots_adjust(hspace=0.28, wspace=0.12)
-    _fonte(fig)
+    aplicar_fonte(fig)
     return fig
 
 
@@ -251,7 +279,7 @@ def perfis_de_alunos(resumo: pd.DataFrame):
     """Posição média de cada perfil nos indicadores e o que aconteceu com o grupo no ano seguinte."""
     baixo = resumo.loc[analise.PERFIL_BAIXO]
     colunas = analise.INDICADORES_DOS_PERFIS
-    fig, eixos = _figura(
+    fig, eixos = nova_figura(
         9.4, 3.7, f"Um perfil com {pct(baixo['alunos'] / resumo['alunos'].sum())} dos alunos concentra {pct(baixo['parte_dos_casos'])} dos casos de Quartzo",
         "Pares de treino, agrupados por k-means. Célula: posição média do grupo no ano, de 0 (menor) a 100 (maior).",
         esquerda=2.75, direita=2.6, base=0.25, folga=0.55,
@@ -273,7 +301,7 @@ def perfis_de_alunos(resumo: pd.DataFrame):
     eixo.set_xticks(np.arange(len(colunas)) + 0.5, [c.upper() for c in colunas], color=TINTA, fontsize=10)
     eixo.set_yticks(np.arange(len(resumo)) + 0.5, [textwrap.fill(nome, 24) for nome in resumo.index], color=TINTA, fontsize=10)
     eixo.spines["bottom"].set_visible(False)
-    _fonte(fig)
+    aplicar_fonte(fig)
     return fig
 
 
