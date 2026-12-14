@@ -54,3 +54,13 @@ def gravar(spark, df: pd.DataFrame, colunas, tabela: str, comentario: str, modo:
     texto = comentario.replace("\\", "\\\\").replace("'", "\\'")
     spark.sql(f"COMMENT ON TABLE {tabela} IS '{texto}'")
     return len(df)
+
+
+def definir_chave(spark, tabela: str, colunas: list[str]) -> None:
+    """Declara a chave primária no Unity Catalog, que passa a tratar a tabela como tabela de features.
+
+    O catálogo registra a chave, mas não barra repetição. Quem garante isso é a conferência antes da gravação.
+    """
+    for coluna in colunas:
+        spark.sql(f"ALTER TABLE {tabela} ALTER COLUMN {coluna} SET NOT NULL")
+    spark.sql(f"ALTER TABLE {tabela} ADD CONSTRAINT {tabela.split('.')[-1]}_chave PRIMARY KEY ({', '.join(colunas)})")

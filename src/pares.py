@@ -82,10 +82,10 @@ def identificar_alunos(prepared: pd.DataFrame) -> pd.Series:
     return ids.rename("id_aluno")
 
 
-def _um_registro_por_aluno(destino: pd.DataFrame) -> pd.DataFrame:
+def um_registro_por_aluno(do_ano: pd.DataFrame) -> pd.DataFrame:
     """Se o aluno aparece mais de uma vez no ano, fica um registro quando a pedra é a mesma e nenhum quando não é."""
-    pedras = destino.groupby("id_aluno")["pedra"].transform(lambda p: p.nunique(dropna=False))
-    return destino[pedras == 1].sort_values("_linha").drop_duplicates("id_aluno")
+    pedras = do_ano.groupby("id_aluno")["pedra"].transform(lambda p: p.nunique(dropna=False))
+    return do_ano[pedras == 1].sort_values("_linha").drop_duplicates("id_aluno")
 
 
 def conferir(pares: pd.DataFrame, prepared: pd.DataFrame) -> dict[str, int]:
@@ -111,7 +111,7 @@ def montar_pares(prepared: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     partes, funil = [], []
     for ano in config.ANOS[:-1]:
         origem = base[base["ano"] == ano]
-        destino = _um_registro_por_aluno(base[base["ano"] == ano + 1])
+        destino = um_registro_por_aluno(base[base["ano"] == ano + 1])
         destino = destino.assign(na_casa_magica=casa_magica(destino))
         destino = destino[["id_aluno", "inde", "pedra", "na_casa_magica", "_linha"]].rename(
             columns={"inde": "inde_destino", "pedra": "pedra_destino", "_linha": "_linha_destino"}
