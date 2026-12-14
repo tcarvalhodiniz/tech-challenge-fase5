@@ -48,6 +48,10 @@ SEMENTE = 42
 # Lista de acompanhamento: parte dos alunos, do maior para o menor risco, que a equipe olharia de perto
 FRACAO_LISTA = 0.20
 
+# Chance mínima de cada faixa de risco; abaixo de 5% é risco baixo. Nos pares de treino, 15% separa cerca
+# de um quinto dos alunos, o tamanho da lista, e 5% separa a metade de menor risco.
+FAIXAS = {"alto": 0.15, "médio": 0.05}
+
 # Critérios do quality gate. Foram definidos antes do treino, com base só nos pares de treino, e são
 # medidos uma vez no teste. A justificativa de cada um está em docs/problema.md.
 CRITERIOS = {
