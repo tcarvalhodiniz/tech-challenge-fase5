@@ -55,7 +55,8 @@ sobre cada aluno continua com a equipe.
 
 A definição completa, com a população, os critérios de aprovação do modelo e as limitações da base,
 está em [docs/problema.md](docs/problema.md). O que os dados mostraram antes do treino está em
-[docs/analise_exploratoria.md](docs/analise_exploratoria.md).
+[docs/analise_exploratoria.md](docs/analise_exploratoria.md). As entradas do modelo e os cuidados contra
+vazamento estão em [docs/features.md](docs/features.md).
 
 ## 3. Arquitetura
 
@@ -64,7 +65,7 @@ flowchart TB
     A["Planilha PEDE 2022 a 2025<br/>repositório público da FIAP"] --> B["Volume no Unity Catalog<br/>arquivo original"]
     B --> C["Delta raw<br/>uma tabela por ano"]
     C --> D["Delta prepared<br/>colunas padronizadas e checagens de qualidade"]
-    D --> E["Pares de anos<br/>features do ano atual e alvo do ano seguinte"]
+    D --> E["Pares de anos e features<br/>entradas do ano atual e alvo do ano seguinte"]
     E --> F["Treino e avaliação<br/>baseline e modelos candidatos no MLflow"]
     F --> G{"Quality gate"}
     G -->|aprovado| H["Unity Catalog<br/>modelo versionado"]
@@ -84,7 +85,7 @@ Tudo roda na Databricks Free Edition, com computação serverless.
 | 1 | Estrutura do repositório | 10 | concluído |
 | 2 | Ingestão em Delta e checagens de qualidade | 2 | concluído |
 | 3 | Análise exploratória, alvo e validação | 1 | concluído |
-| 4 | Features sem vazamento | 2 | a fazer |
+| 4 | Features sem vazamento | 2 | concluído |
 | 5 | Baseline, modelos candidatos e MLflow | 3 e 4 | a fazer |
 | 6 | Quality gate e registro no Unity Catalog | 5 e 6 | a fazer |
 | 7 | Deploy no Model Serving e teste de entrada inválida | 7 | a fazer |
@@ -102,7 +103,8 @@ tech-challenge-fase5/
 │   ├── 01_ingestao_raw.py       # planilha → Volume → uma tabela raw por ano
 │   ├── 02_qualidade_prepared.py # raw → prepared, quarentena e registro das checagens
 │   ├── 03_alvo_e_pares.py       # prepared → pares de anos com o alvo
-│   └── 04_analise_exploratoria.py # gráficos e testes que orientam o modelo
+│   ├── 04_analise_exploratoria.py # gráficos e testes que orientam o modelo
+│   └── 05_features.py           # prepared → features do modelo, com as conferências de vazamento
 ├── src/                         # código usado pelos notebooks, pelo app e pelos testes
 │   ├── config.py                # nomes no Unity Catalog, fonte dos dados, alvo e critérios
 │   ├── ingestao.py              # leitura da planilha e remoção de dados pessoais
@@ -110,8 +112,11 @@ tech-challenge-fase5/
 │   ├── qualidade.py             # checagens de qualidade
 │   ├── delta.py                 # gravação das tabelas com comentários no catálogo
 │   ├── pares.py                 # ligação do aluno entre os anos, população e alvo
+│   ├── features.py              # contrato de entrada e cálculo das features
+│   ├── selecao.py               # comparação dos conjuntos de colunas
 │   ├── validacao.py             # divisões para escolher o modelo, sem usar o teste
 │   ├── metricas.py              # PR-AUC, recall na lista e regra de referência
+│   ├── avaliacao.py             # desempenho nas validações, com margem de erro
 │   ├── analise.py               # estatística da análise exploratória
 │   └── graficos.py              # figuras do notebook e da documentação
 ├── tests/                       # testes locais com pytest
@@ -120,6 +125,7 @@ tech-challenge-fase5/
 │   ├── problema.md              # objetivo, alvo, população, validação e critérios de aprovação
 │   ├── dados.md                 # fonte, tabelas, correções, checagens e dicionário
 │   ├── analise_exploratoria.md  # o que os dados mostraram e o que isso decide
+│   ├── features.md              # entradas do modelo, o que ficou de fora e cuidados contra vazamento
 │   ├── figuras/                 # gráficos da análise
 │   └── evidencias/              # prints da execução na Databricks
 ├── pytest.ini
@@ -160,8 +166,8 @@ databricks bundle run analise_exploratoria
 ```
 
 O `deploy` envia o código para o workspace e cria os jobs. O `pipeline_dados` executa a ingestão, as
-checagens e a montagem dos pares, e cria o schema `passos_magicos`, o Volume com a planilha e as
-tabelas descritas em [docs/dados.md](docs/dados.md). O `analise_exploratoria` lê essas tabelas e
+checagens, a montagem dos pares e as features, e cria o schema `passos_magicos`, o Volume com a planilha
+e as tabelas descritas em [docs/dados.md](docs/dados.md). O `analise_exploratoria` lê essas tabelas e
 gera os gráficos e os testes no próprio notebook. Se o workspace não conseguir baixar a planilha do GitHub, o job
 para e mostra o comando `databricks fs cp` para enviar o arquivo pela CLI; depois é só rodar de
 novo.

@@ -30,6 +30,7 @@ TABELAS = {
     "checagens": tabela("qualidade_checagens"),
     "pares": tabela("pares_alvo"),
     "funil": tabela("pares_funil"),
+    "features": tabela("features_alunos"),
     "inferencias": tabela("inferencias"),
 }
 
