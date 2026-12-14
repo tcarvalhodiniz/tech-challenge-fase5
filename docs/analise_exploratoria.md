@@ -133,14 +133,18 @@ tamanho da lista de 20%, e 78% dos alunos dele não chegam a Quartzo.
 
 | O que os dados mostraram | Decisão |
 |---|---|
-| INDE, IPV, IDA e IEG separam bem nos dois anos | são o núcleo das entradas |
+| IPV, IDA e IEG separam bem nos dois anos | são três das quatro features |
+| O INDE também separa bem, mas é uma soma ponderada dos outros indicadores | fica como regra de referência, fora do modelo |
+| A defasagem é a característica com a diferença mais clara | entra medida em anos de atraso, porque a escala de fases mudou em 2025 |
 | O IPP não existe na aba de 2022 | fica fora das entradas |
 | A nota de inglês falta em 60% a 73% dos pares | fica fora |
 | O INDE do ano anterior não existe nos pares que saem de 2022 e falta em 35% dos outros | fica fora |
-| O IAA tem muitos zeros em 2023 | zero é tratado como "não respondeu", com uma coluna que marca isso |
-| O IPS de 2023 está em outra escala | só entra se melhorar o resultado nas duas validações |
-| O ano de ingresso foi cortado em 2021 nas abas de 2024 e 2025 | uso o tempo no programa, limitado a 3 anos |
+| O IAA tem muitos zeros em 2023 | testei com uma coluna que marca o zero como "não respondeu". Não melhorou o resultado e ficou fora |
+| O IPS de 2023 está em outra escala | testei e ficou fora: entrega o ano de origem e não ajuda a prever o ano seguinte |
+| O ano de ingresso foi cortado em 2021 nas abas de 2024 e 2025 | testei o tempo no programa, limitado a 3 anos. Não mudou o resultado e ficou fora |
 | O número de avaliações é 6 para todos em 2025 e vai de 2 a 4 em 2022 e 2023 | fica fora, porque depende de como a PEDE foi feita em cada ano |
 | Gênero e tipo de escola não mostram diferença clara | ficam fora das entradas e servem para conferir os erros por grupo |
 | A maioria dos casos não estava em Quartzo | a lista cobre todas as pedras |
 | A regra simples pega 61% dos casos | é a referência que o modelo precisa superar |
+
+Os testes que levaram às quatro features estão em [features.md](features.md).

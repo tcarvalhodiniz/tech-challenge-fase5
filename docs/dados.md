@@ -23,9 +23,9 @@ hash e para se o arquivo for outro, porque todas as regras abaixo foram conferid
 
 ## 2. Tabelas no Unity Catalog
 
-Tudo fica no schema `workspace.passos_magicos`. O job `passos-magicos-pipeline-dados` tem três
+Tudo fica no schema `workspace.passos_magicos`. O job `passos-magicos-pipeline-dados` tem quatro
 tarefas, uma para cada notebook: `ingestao_raw` (`01_ingestao_raw`), `qualidade_prepared`
-(`02_qualidade_prepared`) e `alvo_e_pares` (`03_alvo_e_pares`).
+(`02_qualidade_prepared`), `alvo_e_pares` (`03_alvo_e_pares`) e `features` (`05_features`).
 
 | Objeto | O que guarda | Como é gravado |
 |---|---|---|
@@ -36,6 +36,7 @@ tarefas, uma para cada notebook: `ingestao_raw` (`01_ingestao_raw`), `qualidade_
 | `qualidade_checagens` | a contagem de cada checagem, por execução e ano | acrescentado a cada execução |
 | `pares_alvo` | um par de anos seguidos por linha: indicadores do ano de origem e alvo do ano seguinte | sobrescrito a cada execução |
 | `pares_funil` | quantos alunos restam em cada etapa da montagem dos pares | sobrescrito a cada execução |
+| `features_alunos` | entradas e features do modelo, uma linha por aluno e ano | sobrescrito a cada execução |
 
 Nas tabelas raw, cada coluna leva no comentário o nome original da planilha, e cada linha leva
 a linha da aba de origem, o hash do arquivo, o id da execução do job e o horário da gravação.
@@ -83,11 +84,22 @@ Em 2025 a Passos Mágicos passou a ter uma fase por ano escolar. A Fase 2 de 202
 vai da fase 0 (Alfa) à 10 (3º ano do ensino médio), mais a 11 (Casa Mágica), a 12
 (universitários) e a 13 (formados). A aba de 2025 tem alunos até a fase 11. Por isso fase, fase
 ideal e defasagem de 2025 não são comparáveis com as dos anos anteriores, e a coluna
-`escala_fase` marca a escala de cada linha (`ate_2024` ou `desde_2025`). O mesmo documento traz a
-equivalência entre as fases das duas escalas.
+`escala_fase` marca a escala de cada linha (`ate_2024` ou `desde_2025`).
 
-Para o treino e o teste isso não pesa, porque as features vêm sempre do ano de origem do par
-(2022, 2023 ou 2024). O cuidado fica para a inferência com dados de 2025.
+Os pares de treino e de teste saem de 2022, 2023 e 2024, todos na escala antiga, e a previsão para 2026
+usa os dados de 2025, na escala nova. Para o modelo valer nas duas, ele recebe o atraso do aluno em anos
+em vez da defasagem em fases. A conta está em [features.md](features.md).
+
+Os rótulos de 2022 também são diferentes nas primeiras fases: a Alfa cobre o 2º e o 3º ano, e a fase 1,
+o 4º. Em 2023 e 2024, a Alfa cobre o 1º e o 2º, e a fase 1, o 3º e o 4º. Mesmo assim, a idade usada para
+definir a fase ideal é a mesma nas abas de 2022 e de 2023.
+
+### Idade
+
+Na aba de 2022, a idade é a que o aluno completa no ano. Nas outras, é a que ele tinha perto de
+novembro, e cerca de 15% dos alunos aparecem com um ano a menos do que teriam pela conta de 2022. A
+prepared guarda o valor de cada aba. Nas features, a idade é calculada pelo ano de nascimento, do mesmo
+jeito nos quatro anos.
 
 ### Ano de ingresso
 
@@ -309,3 +321,5 @@ A tabela leva todas as colunas da prepared do ano de origem, menos `ra`, `ano_na
 | `pedra_destino` | STRING | Pedra do ano seguinte, como publicada na planilha |
 | `alvo` | INT | 1 se o aluno está em Quartzo no ano seguinte, 0 se está em outra pedra |
 | `_linha_destino` | INT | Linha do aluno na aba do ano seguinte |
+
+O dicionário da `features_alunos` está em [features.md](features.md).

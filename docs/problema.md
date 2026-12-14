@@ -61,7 +61,7 @@ no treino e também na hora de usar o modelo:
 | Em Quartzo no ano seguinte | 52 (9,1%) | 74 (10,9%) | 100 (13,8%) |
 | Uso | treino | treino | teste |
 
-São 1.971 pares, com 226 casos de Quartzo (11,5%). Na aba de 2025, 1.032 alunos atendem às regras e
+São 1.971 pares, com 226 casos de Quartzo (11,5%). Na aba de 2025, 1.031 alunos atendem às regras e
 podem receber a previsão para 2026.
 
 ## 4. Momento da previsão
@@ -71,7 +71,8 @@ momento já se conhecem os indicadores, as notas, a fase e a pedra do ano, e nad
 
 A tabela `pares_alvo` separa as duas partes. As colunas até `_linha` são do ano de origem. As colunas
 de `ano_destino` em diante são do ano seguinte, existem só para formar o alvo e conferir os pares, e
-não podem entrar no modelo.
+não podem entrar no modelo. As entradas do modelo ficam em uma tabela separada, sem nenhuma coluna do
+ano seguinte. Ela está descrita em [features.md](features.md).
 
 ## 5. Validação
 
@@ -85,7 +86,11 @@ O teste imita o uso real: o modelo aprende com os anos passados e é avaliado em
 
 A divisão por aluno é necessária porque 434 alunos têm dois pares no treino. Se os pares fossem
 sorteados um a um, o modelo seria avaliado em alunos que já conhece, e o resultado pareceria melhor
-do que é.
+do que é. Como o resultado depende um pouco do sorteio, faço a divisão cinco vezes e uso a média.
+
+Nessa divisão, as métricas são calculadas dentro de cada ano de origem e depois vem a média dos dois.
+Com os anos misturados, um modelo ganharia pontos só por reconhecer de que ano é cada aluno, porque a
+taxa de Quartzo muda de um ano para outro. No uso real, a lista é sempre de um ano só.
 
 No teste, 474 dos 723 alunos também estão no treino, com dados de anos anteriores. No uso real vai
 ser assim, então eles continuam no teste. Vou informar em separado o desempenho nos outros 249, que
@@ -113,8 +118,8 @@ Não uso acurácia. No treino, dizer que ninguém vai chegar a Quartzo acerta 90
 nenhum aluno. A PR-AUC é mais indicada que a ROC-AUC aqui porque olha para os casos raros.
 
 A referência é uma regra sem modelo: ordenar os alunos pelo INDE do ano, do menor para o maior. Nos
-pares de treino ela tem PR-AUC de 0,36, e a lista com 20% dos alunos pega 61% dos casos, com
-precisão de 31%.
+pares de treino ela tem PR-AUC de 0,36 (0,38 na média dos dois anos), e a lista com 20% dos alunos pega
+61% dos casos, com precisão de 31%.
 
 ## 7. Critérios de aprovação
 
@@ -143,7 +148,8 @@ não é promovido, e a regra simples continua sendo a melhor opção para montar
   indicadores mudam de escala, como mostra a [análise exploratória](analise_exploratoria.md).
 - A base é de uma única associação, em uma cidade. O modelo não deve ser levado para outro lugar sem
   ser treinado e avaliado de novo.
-- As fases de 2025 seguem outra escala. Antes de prever com os dados de 2025, fase e defasagem
-  precisam ser convertidas para a escala antiga.
+- As fases de 2025 seguem outra escala. O modelo recebe o atraso do aluno em anos, que vale para as
+  duas escalas ([features.md](features.md)). Mesmo assim, a escala nova só aparece na previsão para
+  2026, e ainda não há resultado que confirme o modelo nela.
 - O modelo mostra associação entre indicadores e risco. Ele não diz a causa, nem se um reforço
   mudaria o resultado.
