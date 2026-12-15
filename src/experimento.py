@@ -1,9 +1,9 @@
-"""Registro do treino e do quality gate no MLflow.
+"""Registro do treino, do quality gate e do teste do endpoint no MLflow.
 
 Cada treino cria um run principal, com os dados usados e a comparação, e dentro dele um run por modelo,
 com os hiperparâmetros, as métricas e o modelo treinado. O run do modelo escolhido tem a etiqueta
 `escolhido` e guarda também a análise de erros. O quality gate cria um run próprio, e as etiquetas ligam
-esse run ao do modelo avaliado.
+esse run ao do modelo avaliado. O teste do endpoint também cria um run, com a versão servida nas etiquetas.
 """
 
 from __future__ import annotations
@@ -169,4 +169,12 @@ def registrar_gate(
     cliente = mlflow.MlflowClient()
     cliente.set_tag(run_modelo, "quality_gate", decisao)
     cliente.set_tag(run_modelo, "run_quality_gate", run.info.run_id)
+    return run.info.run_id
+
+
+def registrar_teste_do_endpoint(nome: str, etiquetas: dict[str, str], medidas: dict, artefatos: dict) -> str:
+    """Grava um run com o teste do endpoint: o contrato, os tempos e a resposta aos alunos inventados."""
+    with mlflow.start_run(run_name=nome, tags={**etiquetas, "etapa": "deploy"}) as run:
+        mlflow.log_metrics({medida: float(valor) for medida, valor in medidas.items() if pd.notna(valor)})
+        _guardar(artefatos)
     return run.info.run_id

@@ -127,3 +127,15 @@ def test_run_do_gate_e_o_do_modelo_apontam_um_para_o_outro(registro):
     assert do_gate.params["limite_recall_na_lista"] == "0.5"
     assert do_gate.metrics["recall_na_lista"] == pytest.approx(criterios.set_index("criterio").loc["recall_na_lista", "valor"])
     assert do_gate.metrics["teste_pr_auc"] == 0.5 and "teste_vazia" not in do_gate.metrics
+
+
+def test_run_do_teste_do_endpoint(registro):
+    id_do_teste = experimento.registrar_teste_do_endpoint(
+        "Endpoint de teste", {"endpoint": "risco-quartzo", "versao_modelo": "1"}, {"falhas_no_contrato": 0, "vazia": float("nan")},
+        {"contrato": pd.DataFrame({"caso": ["IPV vazio"], "passou": [True]})},
+    )
+    run = mlflow.get_run(id_do_teste)
+    assert run.data.tags["etapa"] == "deploy" and run.data.tags["versao_modelo"] == "1"
+    assert run.data.metrics == {"falhas_no_contrato": 0.0}
+    assert [arquivo.path for arquivo in mlflow.MlflowClient().list_artifacts(id_do_teste, "tabelas")] == ["tabelas/contrato.csv"]
+
