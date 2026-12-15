@@ -37,6 +37,7 @@ def estrutura(colunas: list[tuple[str, str, str]]):
         "INT": T.IntegerType(),
         "BIGINT": T.LongType(),
         "DOUBLE": T.DoubleType(),
+        "BOOLEAN": T.BooleanType(),
         "DATE": T.DateType(),
         "TIMESTAMP": T.TimestampType(),
     }

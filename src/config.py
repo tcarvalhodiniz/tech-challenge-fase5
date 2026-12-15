@@ -31,6 +31,7 @@ TABELAS = {
     "pares": tabela("pares_alvo"),
     "funil": tabela("pares_funil"),
     "features": tabela("features_alunos"),
+    "gate": tabela("quality_gate"),
     "inferencias": tabela("inferencias"),
 }
 
