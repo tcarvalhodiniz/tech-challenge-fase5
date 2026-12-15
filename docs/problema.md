@@ -135,7 +135,8 @@ vez nos pares de teste.
 | Contrato de entrada e saída | entrada inválida é recusada, e a resposta fica entre 0 e 1 | evita resposta sem sentido no app |
 
 Os quatro primeiros limites ficam em `CRITERIOS`, em `src/config.py`. Se o modelo for reprovado, ele
-não é promovido, e a regra simples continua sendo a melhor opção para montar a lista.
+não é promovido, e a regra simples continua sendo a melhor opção para montar a lista. O resultado está em
+[quality_gate.md](quality_gate.md).
 
 ## 8. Limitações da base
 

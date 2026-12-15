@@ -37,6 +37,7 @@ tarefas, uma para cada notebook: `ingestao_raw` (`01_ingestao_raw`), `qualidade_
 | `pares_alvo` | um par de anos seguidos por linha: indicadores do ano de origem e alvo do ano seguinte | sobrescrito a cada execução |
 | `pares_funil` | quantos alunos restam em cada etapa da montagem dos pares | sobrescrito a cada execução |
 | `features_alunos` | entradas e features do modelo, uma linha por aluno e ano | sobrescrito a cada execução |
+| `quality_gate` | o modelo medido no teste, uma linha por critério ([quality_gate.md](quality_gate.md)) | acrescentado a cada execução do job `promocao` |
 
 Nas tabelas raw, cada coluna leva no comentário o nome original da planilha, e cada linha leva
 a linha da aba de origem, o hash do arquivo, o id da execução do job e o horário da gravação.

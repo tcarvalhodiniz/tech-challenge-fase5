@@ -189,8 +189,10 @@ Por grupo de alunos, com uma lista só para todos:
 A chance prevista bate com a observada entre meninas e entre meninos, e os intervalos do recall se
 cruzam. O recall das meninas é menor porque o risco delas é menor em média, e a lista é uma só: 15% das
 meninas entram nela, contra 26% dos meninos. Com uma lista de 20% para cada grupo, o recall ficaria em
-66% e 69%. Esse número volta no quality gate, que exige pelo menos 40% em cada grupo. Na escola privada
-são 12 casos, poucos para concluir alguma coisa. A tabela com as fases e os anos fica no run do MLflow.
+66% e 69%. A regra simples pega 59% das meninas e 61% dos meninos, então o ganho do modelo fica quase todo
+entre os meninos. O quality gate volta a medir o recall de cada grupo e exige pelo menos 40%. Na escola
+privada são 12 casos, poucos para concluir alguma coisa. A tabela com as fases e os anos fica no run do
+MLflow.
 
 A maior fraqueza são os alunos em Ametista: 23 dos 42 casos perdidos são deles. A equipe não deve ler a
 ausência na lista como garantia de que o aluno vai bem.
@@ -206,7 +208,7 @@ e, dentro dele, um run por modelo.
 | Run principal, dados usados | `pares_alvo` e `features_alunos`, com a versão lida no nome, como `pares_alvo@v13` |
 | Run principal, etiquetas | commit do código (`git_commit`), execução do job (`id_execucao`), modelo escolhido e o id do run dele (`run_escolhido`) |
 | Run principal, artefatos | tabela da comparação, todas as combinações testadas, médias de cada ano e o gráfico da seção 4 |
-| Run de cada modelo | hiperparâmetros, métricas das duas validações com o intervalo e, nos candidatos, o modelo treinado |
+| Run de cada modelo | hiperparâmetros, métricas das duas validações com o intervalo e, nos candidatos, o modelo treinado e as tabelas usadas |
 | Run do escolhido | também as tabelas e os gráficos das seções 5 a 8 |
 
 Para voltar do modelo ao treino, o caminho é: o modelo aponta para o run dele, o run aponta para o
@@ -222,13 +224,18 @@ seis campos do contrato e devolve a chance, a faixa e quanto cada feature pesou.
 volta com o motivo, como "linha 1: ida precisa ir de 0 a 10".
 
 No fim do notebook, o modelo escolhido é carregado a partir do run e precisa prever o mesmo que o
-modelo em memória para todos os pares. Ele também precisa recusar três entradas erradas. Se algo
+modelo em memória para todos os pares. Ele também precisa recusar cinco entradas erradas. Se algo
 falhar, o job para.
+
+O run do escolhido guarda ainda a etiqueta `impressao_digital`, um código das chances previstas para os
+pares de treino. O quality gate e o registro calculam esse código de novo. Se ele for diferente, o modelo ou
+os dados mudaram, e a promoção para.
 
 ## 10. Limitações
 
 - Comparei 37 combinações com os mesmos 126 casos. O resultado do escolhido tende a ser um pouco melhor
-  aqui do que será no teste.
+  aqui do que em dados novos. No teste, a vantagem sobre a regra simples ficou menor
+  ([quality_gate.md](quality_gate.md)).
 - A comparação mostra que nenhum candidato é melhor que a regressão logística. Ela não prova que a
   regressão logística é melhor que os outros.
 - O modelo aprendeu só com alunos que continuaram no programa. A chance vale se o aluno continuar.
