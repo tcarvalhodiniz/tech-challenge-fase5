@@ -99,3 +99,19 @@ def test_graficos_do_treino(pares, risco):
     titulos = [figura.texts[0].get_text() for figura in figuras]
     assert "Regressão logística" in titulos[0] and "20%" in titulos[1]
     plt.close("all")
+
+
+def test_lista_por_grupo_da_a_mesma_parte_da_lista_para_meninas_e_meninos(pares):
+    # Com o risco dos meninos sempre maior, a lista única não chama nenhuma menina
+    menino = (pares["genero"] == "M").to_numpy()
+    risco = menino + 1 / (2 + pares["ida"].to_numpy())
+    tabela = diagnostico.listas_por_genero(pares, risco).set_index("grupo")
+    assert tabela.loc["Meninas", ["parte_na_lista_unica", "recall_lista_unica"]].tolist() == [0, 0]
+    assert tabela.loc["Meninas", "recall_lista_por_grupo"] > 0.5 and tabela.loc["Meninos", "recall_lista_por_grupo"] > 0.5
+    for coluna in ("alunos", "casos"):
+        assert tabela.loc["Todos", coluna] == tabela.loc[["Meninas", "Meninos"], coluna].sum()
+
+
+def test_recall_por_genero_e_o_mesmo_da_tabela_de_grupos(pares, risco):
+    grupos = diagnostico.por_grupo(pares, risco).query("grupo == 'Gênero'").set_index("valor")["recall"]
+    assert diagnostico.listas_por_genero(pares, risco).set_index("grupo").loc[grupos.index, "recall_lista_unica"].tolist() == pytest.approx(grupos.tolist())

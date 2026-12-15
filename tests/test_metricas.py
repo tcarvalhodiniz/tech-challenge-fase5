@@ -40,6 +40,11 @@ def test_pr_auc_com_pesos_da_o_mesmo_que_o_scikit_learn():
     assert metricas.pr_auc_com_pesos(alvo, risco, pesos) == pytest.approx(esperado)
 
 
+def test_amostra_sem_casos_fica_sem_pr_auc():
+    pesos = np.array([[1, 1, 1], [0, 2, 1]])
+    assert np.isnan(metricas.pr_auc_com_pesos([1, 0, 0], [0.9, 0.5, 0.1], pesos)).tolist() == [False, True]
+
+
 def test_brier():
     assert metricas.brier([1, 0], [1.0, 0.0]) == 0
     assert metricas.brier([1, 0, 0, 0], [0.25] * 4) == pytest.approx(0.1875)
