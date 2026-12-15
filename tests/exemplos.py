@@ -4,8 +4,9 @@ from datetime import date
 
 import numpy as np
 import pandas as pd
+from sklearn.linear_model import LogisticRegression
 
-from src import features
+from src import features, modelo
 
 
 def prepared_de_exemplo(*linhas):
@@ -36,3 +37,10 @@ def pares_de_exemplo():
     df["anos_atraso"] = features.montar(df)["anos_atraso"]
     df["inde_destino"] = 5 + df["ida"] / 2
     return df.assign(alvo=(df["inde_destino"] < 6).astype(int))
+
+
+def modelo_de_exemplo():
+    """Regressão logística treinada com os pares de exemplo, no formato que vai para o MLflow."""
+    pares = pares_de_exemplo()
+    medias = features.medias_do_ano(pares)
+    return modelo.RiscoDeQuartzo(LogisticRegression().fit(features.para_o_modelo(pares, medias), pares["alvo"]), medias)

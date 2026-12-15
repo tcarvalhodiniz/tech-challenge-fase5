@@ -5,10 +5,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.linear_model import LogisticRegression
 
-from src import features, modelo
-from tests.exemplos import pares_de_exemplo
+from src import modelo
+from tests.exemplos import modelo_de_exemplo
 
 
 def _alunos(*linhas):
@@ -18,10 +17,7 @@ def _alunos(*linhas):
 
 @pytest.fixture(scope="module")
 def risco():
-    treino = pares_de_exemplo()
-    medias = features.medias_do_ano(treino)
-    estimador = LogisticRegression().fit(features.para_o_modelo(treino, medias), treino["alvo"])
-    return modelo.RiscoDeQuartzo(estimador, medias)
+    return modelo_de_exemplo()
 
 
 def test_saida_tem_uma_linha_por_aluno_e_as_colunas_do_contrato(risco):
