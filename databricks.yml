@@ -82,6 +82,24 @@ resources:
           notebook_task:
             notebook_path: ./notebooks/08_registro.py
 
+    publicacao:
+      name: passos-magicos-publicacao
+      description: Coloca no endpoint risco-quartzo a versão com o alias aprovado e testa o endpoint pelo caminho REST
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: endpoint
+          timeout_seconds: 3600
+          notebook_task:
+            notebook_path: ./notebooks/09_deploy.py
+        - task_key: teste_endpoint
+          depends_on:
+            - task_key: endpoint
+          notebook_task:
+            notebook_path: ./notebooks/10_teste_endpoint.py
+            base_parameters:
+              id_execucao: "{{job.run_id}}"
+              commit: "${bundle.git.commit}"
+
 targets:
   dev:
     mode: development
