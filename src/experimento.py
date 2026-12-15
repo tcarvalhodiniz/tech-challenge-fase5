@@ -1,8 +1,9 @@
-"""Registro do treino no MLflow.
+"""Registro do treino e do quality gate no MLflow.
 
 Cada treino cria um run principal, com os dados usados e a comparação, e dentro dele um run por modelo,
 com os hiperparâmetros, as métricas e o modelo treinado. O run do modelo escolhido tem a etiqueta
-`escolhido` e guarda também a análise de erros.
+`escolhido` e guarda também a análise de erros. O quality gate cria um run próprio, e as etiquetas ligam
+esse run ao do modelo avaliado.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from mlflow.data.delta_dataset_source import DeltaDatasetSource
 from mlflow.models import ModelSignature
 from mlflow.types import ColSpec, Schema
 
-from . import avaliacao, config, features, modelo, treino, validacao
+from . import avaliacao, config, contrato, features, modelo, treino, validacao
 from .servico import Servico
 
 ARTEFATO = "modelo"
@@ -62,15 +63,6 @@ def assinatura() -> ModelSignature:
     return ModelSignature(inputs=entradas, outputs=saidas)
 
 
-def exemplo() -> pd.DataFrame:
-    """Dois alunos inventados, o primeiro com risco baixo e o segundo com risco alto."""
-    alunos = [
-        {"ano": 2025, "idade": 12, "fase": 5, "ida": 7.5, "ieg": 9.0, "ipv": 8.0},
-        {"ano": 2025, "idade": 14, "fase": 4, "ida": 4.0, "ieg": 7.0, "ipv": 6.0},
-    ]
-    return pd.DataFrame(alunos)[features.ENTRADAS].astype("float64")
-
-
 def parametros_do_treino(pares: pd.DataFrame, versoes: dict[str, int]) -> dict:
     """O que é comum a todos os modelos e permite refazer o treino."""
     return {
@@ -101,11 +93,11 @@ def _metricas(linha: pd.Series) -> dict[str, float]:
     return {nome: float(valor) for nome, valor in linha.items() if nome.startswith(METRICAS) and pd.notna(valor)}
 
 
-def _guardar_modelo(estimador, medias: pd.DataFrame) -> None:
+def guardar_modelo(estimador, medias: pd.DataFrame) -> None:
     """O modelo completo, com o contrato, as médias do ano e o código de src/ junto."""
     mlflow.pyfunc.log_model(
         artifact_path=ARTEFATO, python_model=Servico(modelo.RiscoDeQuartzo(estimador, medias)),
-        signature=assinatura(), input_example=exemplo(), code_paths=[str(Path(__file__).resolve().parent)],
+        signature=assinatura(), input_example=contrato.exemplo(), code_paths=[str(Path(__file__).resolve().parent)],
         pip_requirements=[f"{pacote}=={version(pacote)}" for pacote in PACOTES],
     )
 
@@ -135,11 +127,46 @@ def registrar(
                 mlflow.log_params(comparacao.parametros[modelo_])
                 mlflow.log_metrics(_metricas(linha))
                 if modelo_ in treinados:
+                    for tabela in dados:  # a linhagem da versão registrada sai do run do modelo
+                        mlflow.log_input(tabela, context="treino")
                     _guardar({"busca": comparacao.busca[comparacao.busca["modelo"] == modelo_]})
-                    _guardar_modelo(treinados[modelo_], medias)
+                    guardar_modelo(treinados[modelo_], medias)
                 if modelo_ == escolhido:
                     _guardar(artefatos_do_escolhido or {})
         # O run principal repete as métricas do escolhido, para comparar um treino com outro
         mlflow.set_tags({"modelo_escolhido": escolhido, "run_escolhido": ids[escolhido]})
         mlflow.log_metrics(_metricas(modelos.loc[escolhido]))
     return ids
+
+
+def treino_para_avaliar(run_principal: str = "", experimento: str = config.EXPERIMENTO):
+    """O run principal do treino e o run do modelo que ele escolheu. Sem um id, vale o último treino que terminou."""
+    if run_principal:
+        principal = mlflow.get_run(run_principal)
+    else:
+        runs = mlflow.search_runs(
+            experiment_names=[experimento], filter_string="tags.etapa = 'treino' and attributes.status = 'FINISHED'",
+            order_by=["attributes.start_time DESC"], output_format="list",
+        )
+        principal = next((run for run in runs if "run_escolhido" in run.data.tags), None)
+        if principal is None:
+            raise RuntimeError("Nenhum treino terminado no experimento. Rode o job treino antes do quality gate.")
+    return principal, mlflow.get_run(principal.data.tags["run_escolhido"])
+
+
+def registrar_gate(
+    criterios: pd.DataFrame, decisao: str, run_modelo: str, nome: str, dados=(), etiquetas: dict | None = None, medidas: dict | None = None,
+    artefatos: dict | None = None,
+) -> str:
+    """Grava um run com a medida no teste e anota a decisão no run do modelo. Devolve o id do run novo."""
+    valores = {**dict(zip(criterios["criterio"], criterios["valor"])), **{f"teste_{medida}": valor for medida, valor in (medidas or {}).items()}}
+    with mlflow.start_run(run_name=nome, tags={**(etiquetas or {}), "etapa": "quality_gate", "decisao": decisao, "run_modelo": run_modelo}) as run:
+        for tabela in dados:
+            mlflow.log_input(tabela, context="teste")
+        mlflow.log_params({f"limite_{criterio}": limite for criterio, limite in zip(criterios["criterio"], criterios["limite"])})
+        mlflow.log_metrics({medida: float(valor) for medida, valor in valores.items() if pd.notna(valor)})
+        _guardar({"criterios": criterios, **(artefatos or {})})
+    cliente = mlflow.MlflowClient()
+    cliente.set_tag(run_modelo, "quality_gate", decisao)
+    cliente.set_tag(run_modelo, "run_quality_gate", run.info.run_id)
+    return run.info.run_id

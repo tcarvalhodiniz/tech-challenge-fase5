@@ -7,7 +7,7 @@ import pytest
 
 mlflow = pytest.importorskip("mlflow")
 
-from src import experimento, features, treino
+from src import contrato, experimento, features, quality_gate, treino
 from src.modelo import SAIDAS, RiscoDeQuartzo
 from tests.exemplos import pares_de_exemplo
 
@@ -64,6 +64,12 @@ def test_cada_modelo_tem_um_run_dentro_do_principal(registro):
     assert [nome for nome in nomes if tags[nome]["escolhido"] == "sim"] == ["regressao_logistica"]
 
 
+def test_run_de_cada_candidato_aponta_para_as_tabelas(registro):
+    """O Unity Catalog monta a linhagem da versão registrada com as tabelas do run do modelo."""
+    entradas = {nome: len(_run(registro, nome).inputs.dataset_inputs) for nome in registro["ids"]}
+    assert entradas == {"treino": 1, treino.TAXA: 0, treino.REGRA: 0, "regressao_logistica": 1, "regressao_do_inde": 1}
+
+
 def test_run_guarda_parametros_e_metricas_da_comparacao(registro):
     dados = _run(registro, "regressao_logistica").data
     linha = registro["comparacao"].modelos.set_index("modelo").loc["regressao_logistica"]
@@ -79,16 +85,45 @@ def gravado(registro):
 
 
 def test_modelo_gravado_preve_igual_ao_da_memoria(registro, gravado):
-    entradas = experimento.exemplo().assign(ano=2023.0, fase=2.0)
+    entradas = contrato.exemplo().assign(ano=2023.0, fase=2.0)
     pd.testing.assert_frame_equal(gravado.predict(entradas), registro["direto"].prever(entradas))
     assert gravado.metadata.get_input_schema().input_names() == features.ENTRADAS
     assert gravado.metadata.get_output_schema().input_names() == [nome for nome, _, _ in SAIDAS]
 
 
 def test_modelo_gravado_recusa_entrada_invalida_com_o_motivo(gravado):
-    entradas = experimento.exemplo().assign(ano=2023.0, fase=2.0)
+    entradas = contrato.exemplo().assign(ano=2023.0, fase=2.0)
     with pytest.raises(mlflow.MlflowException, match="linha 1: ida precisa ir de 0 a 10") as erro:
         gravado.predict(entradas.assign(ida=65.0))
     assert erro.value.error_code == "INVALID_PARAMETER_VALUE"
     with pytest.raises(mlflow.MlflowException, match="ipv está vazio"):
         gravado.predict(entradas.assign(ipv=float("nan")))
+
+
+def test_gate_acha_o_modelo_do_ultimo_treino(registro):
+    # Os runs dos modelos são mais novos que o principal, mas só ele diz qual foi o escolhido
+    principal, do_modelo = experimento.treino_para_avaliar(experimento="teste")
+    assert [principal.info.run_id, do_modelo.info.run_id] == [registro["ids"]["treino"], registro["ids"]["regressao_logistica"]]
+    assert experimento.treino_para_avaliar(registro["ids"]["treino"])[1].info.run_id == do_modelo.info.run_id
+
+
+def test_sem_treino_o_gate_avisa(registro):
+    mlflow.create_experiment("sem treino")
+    with pytest.raises(RuntimeError, match="Rode o job treino"):
+        experimento.treino_para_avaliar(experimento="sem treino")
+
+
+def test_run_do_gate_e_o_do_modelo_apontam_um_para_o_outro(registro):
+    pares = pares_de_exemplo().query("ano == 2023").reset_index(drop=True)
+    criterios = quality_gate.medir(pares, 1 / (1 + pares["ida"]), 0.1, pd.DataFrame({"passou": [True]}))
+    id_do_modelo = registro["ids"]["regressao_logistica"]
+    id_do_gate = experimento.registrar_gate(
+        criterios, "aprovado", id_do_modelo, "Gate de teste", dados=[experimento.origem(pares, "workspace.passos_magicos.pares_alvo", 3, alvo="alvo")],
+        etiquetas={"git_commit": "abc123"}, medidas={"pr_auc": 0.5, "vazia": float("nan")},
+    )
+    do_gate, do_modelo = mlflow.get_run(id_do_gate).data, mlflow.get_run(id_do_modelo).data
+    assert do_gate.tags["run_modelo"] == id_do_modelo and do_gate.tags["decisao"] == "aprovado"
+    assert do_modelo.tags["run_quality_gate"] == id_do_gate and do_modelo.tags["quality_gate"] == "aprovado"
+    assert do_gate.params["limite_recall_na_lista"] == "0.5"
+    assert do_gate.metrics["recall_na_lista"] == pytest.approx(criterios.set_index("criterio").loc["recall_na_lista", "valor"])
+    assert do_gate.metrics["teste_pr_auc"] == 0.5 and "teste_vazia" not in do_gate.metrics

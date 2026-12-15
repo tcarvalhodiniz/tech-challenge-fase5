@@ -70,6 +70,16 @@ def test_aviso_de_muitas_linhas_e_cortado(risco):
     assert str(erro.value).endswith("e mais 3 linhas com problema")
 
 
+def test_impressao_digital_muda_quando_o_modelo_muda():
+    def digital(*chances):
+        return modelo.impressao_digital(pd.DataFrame({"probabilidade": chances}))
+
+    assert digital(0.2, 0.5) == digital(0.2, 0.5) and len(digital(0.2, 0.5)) == 12
+    # Uma diferença que some no arredondamento do computador não troca o código, mas uma de verdade troca
+    assert digital(0.2, 0.5) == digital(0.2 + 1e-12, 0.5)
+    assert len({digital(0.2, 0.5), digital(0.2001, 0.5), digital(0.5, 0.2)}) == 3
+
+
 def test_chance_pela_regressao_do_inde():
     X = pd.DataFrame({"ida": np.linspace(0, 10, 50)})
     sobe_e_desce = np.tile([0.5, -0.5], 25)

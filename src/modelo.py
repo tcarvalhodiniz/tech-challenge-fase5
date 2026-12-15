@@ -5,6 +5,8 @@ Os arquivos de src/ vão junto com o modelo registrado, então o endpoint roda o
 
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 import pandas as pd
 from scipy.special import ndtr
@@ -50,6 +52,15 @@ def conferir(entradas: pd.DataFrame) -> None:
 def faixa_de_risco(risco) -> np.ndarray:
     risco = np.asarray(risco, dtype=float)
     return np.select([risco >= config.FAIXAS["alto"], risco >= config.FAIXAS["médio"]], ["alto", "médio"], "baixo")
+
+
+def impressao_digital(previsoes: pd.DataFrame) -> str:
+    """Código curto das chances previstas para um conjunto fixo de alunos. Modelos iguais têm o mesmo código.
+
+    Serve para conferir que o modelo treinado, o medido no teste e o registrado são o mesmo.
+    """
+    chances = previsoes["probabilidade"].to_numpy(dtype="float64").round(6)
+    return hashlib.sha256(chances.tobytes()).hexdigest()[:12]
 
 
 class RiscoDeQuartzo:
