@@ -93,6 +93,25 @@ def por_grupo(pares: pd.DataFrame, risco, fracao: float = config.FRACAO_LISTA) -
     return pd.concat(partes, ignore_index=True)
 
 
+def listas_por_genero(pares: pd.DataFrame, risco, fracao: float = config.FRACAO_LISTA) -> pd.DataFrame:
+    """Recall de meninas e de meninos com uma lista só, com uma lista para cada grupo e com a regra simples.
+
+    Com uma lista só, entra mais gente do grupo que tem risco maior em média. Com uma lista para cada grupo,
+    os dois têm a mesma parte dos alunos na lista.
+    """
+    risco, caso = np.asarray(risco, dtype=float), pares["alvo"].to_numpy(dtype=int) == 1
+    genero = analise.com_grupos(pares)["Gênero"].to_numpy()
+    unica, da_regra = lista(pares, risco, fracao), lista(pares, metricas.risco_da_regra_simples(pares), fracao)
+    separada, grupos = np.zeros(len(pares), dtype=bool), {"Todos": np.ones(len(pares), dtype=bool)}
+    for nome in ("Meninas", "Meninos"):
+        grupos[nome] = genero == nome
+        separada[grupos[nome]] = lista(pares[grupos[nome]], risco[grupos[nome]], fracao)
+    return pd.DataFrame([{
+        "grupo": nome, "alunos": int(parte.sum()), "casos": int((parte & caso).sum()), "parte_na_lista_unica": unica[parte].mean(),
+        "recall_lista_unica": unica[parte & caso].mean(), "recall_lista_por_grupo": separada[parte & caso].mean(), "recall_da_regra": da_regra[parte & caso].mean(),
+    } for nome, parte in grupos.items()])
+
+
 def perfil_dos_erros(pares: pd.DataFrame, risco, fracao: float = config.FRACAO_LISTA) -> pd.DataFrame:
     """Média dos indicadores de quem a lista pegou, de quem ela deixou passar e de quem entrou sem precisar."""
     na_lista, caso = lista(pares, risco, fracao), pares["alvo"].to_numpy(dtype=int) == 1

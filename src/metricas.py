@@ -69,7 +69,8 @@ def brier(alvo, risco) -> float:
 def pr_auc_com_pesos(alvo, risco, pesos: np.ndarray) -> np.ndarray:
     """PR-AUC para várias amostras de uma vez. Cada linha de `pesos` diz quantas vezes cada aluno conta.
 
-    É a mesma conta da average_precision_score do scikit-learn, feita em bloco para ser rápida.
+    É a mesma conta da average_precision_score do scikit-learn, feita em bloco para ser rápida. Uma amostra
+    sem nenhum caso não tem PR-AUC e fica vazia.
     """
     alvo, risco = np.asarray(alvo, dtype=float), np.asarray(risco, dtype=float)
     ordem = np.argsort(-risco, kind="stable")
@@ -78,7 +79,8 @@ def pr_auc_com_pesos(alvo, risco, pesos: np.ndarray) -> np.ndarray:
     total = np.cumsum(pesos[:, ordem], axis=1)[:, fim_do_empate]
     casos = np.cumsum(pesos[:, ordem] * alvo[ordem], axis=1)[:, fim_do_empate]
     precisao = np.divide(casos, total, out=np.zeros_like(casos), where=total > 0)
-    return (np.diff(casos, axis=1, prepend=0) * precisao).sum(axis=1) / casos[:, -1]
+    area = (np.diff(casos, axis=1, prepend=0) * precisao).sum(axis=1)
+    return np.divide(area, casos[:, -1], out=np.full(len(casos), np.nan), where=casos[:, -1] > 0)
 
 
 def risco_da_regra_simples(pares: pd.DataFrame) -> np.ndarray:

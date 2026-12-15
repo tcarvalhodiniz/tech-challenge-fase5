@@ -1,6 +1,7 @@
-"""Gráficos do treino: ganho de cada modelo, tamanho da lista, calibração e peso das features.
+"""Gráficos do treino e do quality gate: ganho de cada modelo, tamanho da lista, calibração e peso das features.
 
-Recebem as tabelas de src/treino.py e src/diagnostico.py. Os números dos títulos saem delas.
+Recebem as tabelas de src/treino.py e src/diagnostico.py. Os números dos títulos saem delas. Os dois que
+também são usados no teste recebem o texto que diz de onde vêm os pares.
 """
 
 from __future__ import annotations
@@ -49,12 +50,12 @@ def ganho_sobre_a_regra(modelos: pd.DataFrame, escolhido: str):
     return fig
 
 
-def tamanho_da_lista(tamanhos: pd.DataFrame):
+def tamanho_da_lista(tamanhos: pd.DataFrame, origem: str = "Pares de treino, com previsões para alunos que o modelo não viu"):
     """Parte dos casos que a lista pega, conforme o tamanho dela, com o modelo e com a regra simples."""
     na_lista = tamanhos[np.isclose(tamanhos["tamanho"], config.FRACAO_LISTA)].iloc[0]
     fig, eixos = nova_figura(
         8, 4.4, f"Com {pct(config.FRACAO_LISTA)} dos alunos, a lista do modelo pega {pct(na_lista['recall'])} dos casos de Quartzo",
-        f"Pares de treino, com previsões para alunos que o modelo não viu. A regra simples pega {pct(na_lista['recall_da_regra'])}.", folga=0.5,
+        f"{origem}. A regra simples pega {pct(na_lista['recall_da_regra'])}.", folga=0.5,
     )
     eixo = eixos[0, 0]
     for coluna, cor, rotulo in (("recall_da_regra", CINZA_PONTO, TITULOS[REGRA]), ("recall", AZUL, "Modelo")):
@@ -74,12 +75,13 @@ def tamanho_da_lista(tamanhos: pd.DataFrame):
     return fig
 
 
-def calibracao(tabela: pd.DataFrame):
+def calibracao(tabela: pd.DataFrame, origem: str = "Previsões para alunos que o modelo não viu"):
     """Risco previsto e taxa observada em grupos de alunos, do menor para o maior risco."""
     maior = tabela.iloc[-1]
+    limite = max(0.6, np.ceil(tabela["observado_ate"].max() * 10) / 10)
     fig, eixos = nova_figura(
         8, 3.9, f"Entre os 10% de maior risco, o modelo previa {pct(maior['previsto'])} e {pct(maior['observado'])} chegaram a Quartzo",
-        "Previsões para alunos que o modelo não viu, do menor para o maior risco. Linha: intervalo de 95%.",
+        f"{origem}, do menor para o maior risco. Linha: intervalo de 95%.",
         esquerda=2.2, folga=0.5, base=0.4,
     )
     eixo = eixos[0, 0]
@@ -89,8 +91,9 @@ def calibracao(tabela: pd.DataFrame):
     eixo.scatter(tabela["previsto"], y, s=150, marker="|", color=TINTA, linewidth=2, zorder=4, label="Previsto")
     eixo.set_yticks(y, [f"{grupo} ({n})" for grupo, n in zip(tabela["grupo"].astype(str), tabela["alunos"])], color=TINTA, fontsize=10)
     eixo.annotate("Grupo (alunos)", (0, 1), xycoords="axes fraction", xytext=(-8, 7), textcoords="offset points", ha="right", fontsize=9.5, color=TINTA_2)
-    eixo.set_xlim(0, 0.62)
-    eixo.set_xticks(np.arange(0, 0.61, 0.1), [pct(v) for v in np.arange(0, 0.61, 0.1)])
+    marcas = np.arange(0, limite + 0.01, 0.1)
+    eixo.set_xlim(0, limite + 0.02)
+    eixo.set_xticks(marcas, [pct(v) for v in marcas])
     eixo.set_ylim(-0.5, len(y) - 0.5)
     eixo.grid(axis="x", color=GRADE, linewidth=0.8)
     eixo.legend(loc="lower left", bbox_to_anchor=(-0.01, 1.0), ncols=2, frameon=False, fontsize=9.5, labelcolor=TINTA, handletextpad=0.2, borderaxespad=0.2)

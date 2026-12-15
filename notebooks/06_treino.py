@@ -40,11 +40,9 @@ import warnings
 warnings.filterwarnings("ignore", message="Hint: Inferred schema contains integer column")
 
 import mlflow
-import numpy as np
-from mlflow.exceptions import MlflowException
 
-from src import config, diagnostico, experimento, features, graficos_treino, treino
-from src.modelo import RiscoDeQuartzo
+from src import config, contrato, diagnostico, experimento, features, graficos_treino, treino
+from src.modelo import RiscoDeQuartzo, impressao_digital
 
 dbutils.widgets.text("id_execucao", "manual")
 dbutils.widgets.text("commit", "desconhecido")
@@ -159,6 +157,17 @@ display(grupos.round(3))
 # COMMAND ----------
 
 # MAGIC %md
+# MAGIC Meninas e meninos de perto: o recall com uma lista só, com uma lista de 20% para cada grupo e com a
+# MAGIC regra simples.
+
+# COMMAND ----------
+
+generos = diagnostico.listas_por_genero(pares, risco)
+display(generos.round(3))
+
+# COMMAND ----------
+
+# MAGIC %md
 # MAGIC Quem são os casos que ficam fora da lista: a média dos indicadores no ano de origem e o INDE no ano
 # MAGIC seguinte (`inde_destino`).
 
@@ -169,7 +178,7 @@ display(erros.astype({"situacao": str}).round(2))
 
 # COMMAND ----------
 
-tabelas = {"tamanho_da_lista": tamanhos, "calibracao": calibracao, "faixas": faixas, "grupos": grupos, "erros": erros}
+tabelas = {"tamanho_da_lista": tamanhos, "calibracao": calibracao, "faixas": faixas, "grupos": grupos, "generos": generos, "erros": erros}
 figuras = {"tamanho_da_lista": figura_da_lista, "calibracao": figura_da_calibracao}
 
 if escolhido == "regressao_logistica":  # só o modelo linear tem um peso por feature
@@ -210,36 +219,36 @@ for nome, id_do_run in ids.items():
 # MAGIC %md
 # MAGIC ## Teste do modelo gravado
 # MAGIC
-# MAGIC Carrega o modelo escolhido a partir do run, como o endpoint vai fazer, e confere se ele prevê o mesmo
-# MAGIC que o modelo em memória. Depois manda dois alunos inventados e três entradas com erro, que precisam ser
-# MAGIC recusadas com o motivo.
+# MAGIC Carrega o modelo escolhido a partir do run, como o endpoint vai fazer. Ele precisa prever o mesmo que o
+# MAGIC modelo em memória.
+# MAGIC
+# MAGIC A impressão digital é um código das chances previstas para os pares de treino. O quality gate e o
+# MAGIC registro calculam esse código de novo para conferir que estão com o mesmo modelo.
 
 # COMMAND ----------
 
-endereco = f"runs:/{ids[escolhido]}/{experimento.ARTEFATO}"
-gravado = mlflow.pyfunc.load_model(endereco)
+gravado = mlflow.pyfunc.load_model(f"runs:/{ids[escolhido]}/{experimento.ARTEFATO}")
 entradas = pares[features.ENTRADAS].astype("float64")
-do_gravado, em_memoria = gravado.predict(entradas), RiscoDeQuartzo(treinados[escolhido], medias).prever(entradas)
-if not np.allclose(do_gravado["probabilidade"], em_memoria["probabilidade"]):
+digital = impressao_digital(gravado.predict(entradas))
+if digital != impressao_digital(RiscoDeQuartzo(treinados[escolhido], medias).prever(entradas)):
     raise RuntimeError("O modelo gravado não prevê o mesmo que o modelo treinado")
+mlflow.MlflowClient().set_tag(ids[escolhido], "impressao_digital", digital)
+print("Impressão digital:", digital)
 
-exemplo = experimento.exemplo()
+exemplo = contrato.exemplo()
 display(exemplo.join(gravado.predict(exemplo)).round(3))
 
 # COMMAND ----------
 
-erradas = {
-    "IDA fora da escala": exemplo.assign(ida=65.0),
-    "IPV vazio": exemplo.assign(ipv=np.nan),
-    "Ano sem média": exemplo.assign(ano=2026.0),
-}
-for caso, entrada in erradas.items():
-    try:
-        gravado.predict(entrada)
-    except MlflowException as erro:
-        print(f"{caso}: {erro.error_code} | {erro.message}")
-    else:
-        raise RuntimeError(f"O modelo aceitou uma entrada inválida: {caso}")
+# MAGIC %md
+# MAGIC O modelo também precisa recusar entradas com erro e dizer o motivo.
+
+# COMMAND ----------
+
+casos = contrato.conferir(gravado.predict, entradas)
+display(casos)
+if not casos["passou"].all():
+    raise RuntimeError("O modelo gravado não seguiu o contrato")
 
 # COMMAND ----------
 

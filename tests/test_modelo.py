@@ -5,10 +5,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.linear_model import LogisticRegression
 
-from src import features, modelo
-from tests.exemplos import pares_de_exemplo
+from src import modelo
+from tests.exemplos import modelo_de_exemplo
 
 
 def _alunos(*linhas):
@@ -18,10 +17,7 @@ def _alunos(*linhas):
 
 @pytest.fixture(scope="module")
 def risco():
-    treino = pares_de_exemplo()
-    medias = features.medias_do_ano(treino)
-    estimador = LogisticRegression().fit(features.para_o_modelo(treino, medias), treino["alvo"])
-    return modelo.RiscoDeQuartzo(estimador, medias)
+    return modelo_de_exemplo()
 
 
 def test_saida_tem_uma_linha_por_aluno_e_as_colunas_do_contrato(risco):
@@ -72,6 +68,16 @@ def test_aviso_de_muitas_linhas_e_cortado(risco):
         risco.prever(_alunos(*[{"ida": -1}] * 13))
     assert str(erro.value).count("ida precisa ir de 0 a 10") == modelo.LINHAS_NO_AVISO
     assert str(erro.value).endswith("e mais 3 linhas com problema")
+
+
+def test_impressao_digital_muda_quando_o_modelo_muda():
+    def digital(*chances):
+        return modelo.impressao_digital(pd.DataFrame({"probabilidade": chances}))
+
+    assert digital(0.2, 0.5) == digital(0.2, 0.5) and len(digital(0.2, 0.5)) == 12
+    # Uma diferença que some no arredondamento do computador não troca o código, mas uma de verdade troca
+    assert digital(0.2, 0.5) == digital(0.2 + 1e-12, 0.5)
+    assert len({digital(0.2, 0.5), digital(0.2001, 0.5), digital(0.5, 0.2)}) == 3
 
 
 def test_chance_pela_regressao_do_inde():
