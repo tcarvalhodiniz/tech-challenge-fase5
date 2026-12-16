@@ -100,6 +100,30 @@ resources:
               id_execucao: "{{job.run_id}}"
               commit: "${bundle.git.commit}"
 
+    monitoramento:
+      name: passos-magicos-monitoramento
+      description: Previsão em lote dos alunos de cada ano novo e sinais de dados, deriva, desempenho e operação
+      max_concurrent_runs: 1
+      # Uma vez por mês, às 7h. Fica pausada até o projeto ir para produção; no alvo dev a Databricks já pausa as agendas.
+      schedule:
+        quartz_cron_expression: "0 0 7 1 * ?"
+        timezone_id: America/Sao_Paulo
+        pause_status: PAUSED
+      tasks:
+        - task_key: inferencia_lote
+          notebook_task:
+            notebook_path: ./notebooks/11_inferencia_lote.py
+            base_parameters:
+              id_execucao: "{{job.run_id}}"
+        - task_key: monitoramento
+          depends_on:
+            - task_key: inferencia_lote
+          notebook_task:
+            notebook_path: ./notebooks/12_monitoramento.py
+            base_parameters:
+              id_execucao: "{{job.run_id}}"
+              commit: "${bundle.git.commit}"
+
   apps:
     app_consumo:
       name: risco-quartzo-app
