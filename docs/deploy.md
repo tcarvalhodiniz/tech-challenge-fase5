@@ -154,18 +154,18 @@ quality gate. O código precisa ser igual ao da versão carregada do catálogo:
 
 Ou seja, o endpoint responde com o mesmo modelo que foi medido no teste e registrado.
 
-Tempo do pedido até a resposta, nas duas execuções do teste em 15/12/2026:
+Tempo do pedido até a resposta, no teste de 15/12/2026:
 
 | Chamada | De onde | Tempo |
 |---|---|---|
-| 1 aluno, 20 vezes | notebook na Databricks | de 0,04 a 0,07 s na mediana, 0,12 s no pior caso |
-| 1.248 alunos, 3 vezes | notebook na Databricks | de 0,07 a 0,08 s na mediana |
+| 1 aluno, 20 vezes | notebook na Databricks | 0,09 s na mediana, 0,12 s no pior caso |
+| 1.248 alunos, 3 vezes | notebook na Databricks | 0,07 s na mediana, 0,12 s no pior caso |
 | 2 alunos, com `curl` | meu computador | 0,7 s |
 | Primeira chamada com o endpoint desligado | notebook na Databricks | 26 s |
 
 De fora da Databricks, quase todo o tempo é da rede e da conexão segura. O modelo em si leva centésimos de
-segundo. A demora grande é só quando o endpoint está desligado: na segunda execução do teste, ele estava
-parado havia mais de 30 minutos, e a primeira chamada esperou 26 segundos até ele voltar.
+segundo. A demora grande é só quando o endpoint está desligado: no teste, ele estava parado havia horas, e
+a primeira chamada esperou 26 segundos até ele voltar.
 
 ## 6. Limitações
 
