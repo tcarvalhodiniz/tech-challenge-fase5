@@ -6,51 +6,8 @@ import pandas as pd
 import pytest
 
 from src import config, contrato, endpoint, features
-from src.modelo import SAIDAS, EntradaInvalida, impressao_digital
-from tests.exemplos import modelo_de_exemplo, pares_de_exemplo
-
-
-class ErroDaApi(Exception):
-    """Faz o papel do erro do SDK da Databricks, que traz a mensagem do servidor."""
-
-
-class ApiFalsa:
-    """Imita a API de Model Serving: guarda os endpoints e responde aos pedidos com o modelo de exemplo."""
-
-    def __init__(self, modelo=None):
-        self.endpoints, self.chamadas, self.modelo = {}, [], modelo
-
-    def __call__(self, metodo, caminho, body=None, **_):
-        self.chamadas.append((metodo, caminho))
-        nome = caminho.split("/")[-2 if caminho.endswith(("/config", "/invocations")) else -1]
-        if (metodo, caminho) == ("GET", endpoint.API):
-            return {"endpoints": [{"name": nome_} for nome_ in self.endpoints]}
-        if metodo == "GET":
-            return self.endpoints[nome]
-        if (metodo, caminho) == ("POST", endpoint.API):
-            self.endpoints[body["name"]] = {"name": body["name"], "state": {"ready": "NOT_READY", "config_update": "IN_PROGRESS"}, "pending_config": body["config"]}
-            return {}
-        if metodo == "PUT":
-            self.endpoints[nome]["state"]["config_update"], self.endpoints[nome]["pending_config"] = "IN_PROGRESS", body
-            return {}
-        return self._prever(json.loads(json.dumps(body, allow_nan=False)))  # o pedido precisa ser um JSON válido
-
-    def terminar(self, nome=config.ENDPOINT):
-        """A montagem acabou: a configuração pendente passa a responder."""
-        descricao = self.endpoints[nome]
-        descricao["config"] = descricao.pop("pending_config")
-        descricao["state"] = {"ready": "READY", "config_update": "NOT_UPDATING"}
-
-    def _prever(self, pedido):
-        tabela = pd.DataFrame(pedido["dataframe_split"]["data"], columns=pedido["dataframe_split"]["columns"])
-        faltam = [coluna for coluna in features.ENTRADAS if coluna not in tabela.columns]
-        if faltam:  # o servidor confere as colunas pela assinatura antes de chamar o modelo
-            raise ErroDaApi(f"Model is missing inputs {faltam}.")
-        try:
-            saida = self.modelo.prever(tabela[features.ENTRADAS].astype("float64"))
-        except EntradaInvalida as erro:
-            raise ErroDaApi(str(erro)) from erro
-        return {"predictions": json.loads(saida.to_json(orient="records"))}
+from src.modelo import SAIDAS, impressao_digital
+from tests.exemplos import ApiFalsa, modelo_de_exemplo, pares_de_exemplo
 
 
 @pytest.fixture
