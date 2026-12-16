@@ -33,6 +33,7 @@ TABELAS = {
     "features": tabela("features_alunos"),
     "gate": tabela("quality_gate"),
     "inferencias": tabela("inferencias"),
+    "monitoramento": tabela("monitoramento"),
 }
 
 # Indicadores da PEDE
@@ -62,7 +63,17 @@ CRITERIOS = {
     "ganho_minimo_de_brier": 0.0,  # sobre prever para todos a taxa de Quartzo do treino
 }
 
+# Monitoramento: a partir de quanto cada sinal pede atenção e a partir de quanto é alerta. O PSI segue a
+# regra usual (abaixo de 0,10 a distribuição é estável; de 0,25 em diante mudou). As justificativas estão em
+# docs/monitoramento.md.
+MONITORAMENTO = {
+    "psi": {"atenção": 0.10, "alerta": 0.25},
+    "parte_recusada": {"atenção": 0.01, "alerta": 0.05},  # alunos do ano que o contrato recusaria
+    "diferenca_da_chance": {"atenção": 0.05, "alerta": 0.10},  # chegaram a Quartzo menos a chance média prevista
+}
+
 # MLflow e deploy
 EXPERIMENTO = "/Shared/passos-magicos/risco-quartzo"
 MODELO = tabela("risco_quartzo")
 ENDPOINT = "risco-quartzo"
+APP = "risco-quartzo-app"
