@@ -1,0 +1,7 @@
+# Tema claro, com o azul dos gráficos do projeto. As cores do gráfico do app foram escolhidas para fundo claro.
+[theme]
+base = "light"
+primaryColor = "#257de0"
+
+[browser]
+gatherUsageStats = false

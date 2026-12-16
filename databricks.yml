@@ -100,6 +100,18 @@ resources:
               id_execucao: "{{job.run_id}}"
               commit: "${bundle.git.commit}"
 
+  apps:
+    app_consumo:
+      name: risco-quartzo-app
+      description: Consulta o modelo de risco de Quartzo pelo endpoint risco-quartzo e explica a resposta
+      source_code_path: ./app
+      resources:
+        - name: endpoint-modelo
+          description: Endpoint do modelo, só para consulta
+          serving_endpoint:
+            name: risco-quartzo
+            permission: CAN_QUERY
+
 targets:
   dev:
     mode: development

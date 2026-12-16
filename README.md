@@ -64,7 +64,8 @@ está em [docs/problema.md](docs/problema.md). O que os dados mostraram antes do
 vazamento estão em [docs/features.md](docs/features.md). Os modelos comparados, a escolha e a análise de
 erros estão em [docs/treino.md](docs/treino.md). O resultado no teste, a decisão e a versão registrada
 estão em [docs/quality_gate.md](docs/quality_gate.md). O endpoint, como chamar e as respostas a entradas com
-erro estão em [docs/deploy.md](docs/deploy.md).
+erro estão em [docs/deploy.md](docs/deploy.md). O app que a equipe usa para consultar o modelo, com a resposta
+explicada, está em [docs/app.md](docs/app.md).
 
 ## 3. Arquitetura
 
@@ -97,7 +98,7 @@ Tudo roda na Databricks Free Edition, com computação serverless.
 | 5 | Baseline, modelos candidatos e MLflow | 3 e 4 | concluído |
 | 6 | Quality gate e registro no Unity Catalog | 5 e 6 | concluído |
 | 7 | Deploy no Model Serving e teste de entrada inválida | 7 | concluído |
-| 8 | App de consumo | 8 | a fazer |
+| 8 | App de consumo | 8 | concluído |
 | 9 | Monitoramento e governança | 9 | a fazer |
 | 10 | Documentação e reprodutibilidade | 10 | a fazer |
 | 11 | Apresentação e vídeo | entregas 09 e 10 | a fazer |
@@ -143,7 +144,12 @@ tech-challenge-fase5/
 │   ├── graficos.py              # figuras da análise exploratória
 │   └── graficos_treino.py       # figuras do treino e do quality gate
 ├── tests/                       # testes locais com pytest
-├── app/                         # app Streamlit que consome o endpoint
+├── app/                         # app do Databricks Apps que consulta o endpoint
+│   ├── app.py                   # tela em Streamlit: um aluno, lista de acompanhamento e sobre o modelo
+│   ├── cliente.py               # chamada ao endpoint, com as mensagens de erro em português
+│   ├── leitura.py               # números, frases, faixas e lista de acompanhamento
+│   ├── app.yaml                 # comando do app e nome do endpoint, que vem do recurso do app
+│   └── requirements.txt         # versões que o Databricks Apps já traz
 ├── docs/
 │   ├── problema.md              # objetivo, alvo, população, validação e critérios de aprovação
 │   ├── dados.md                 # fonte, tabelas, correções, checagens e dicionário
@@ -152,6 +158,7 @@ tech-challenge-fase5/
 │   ├── treino.md                # modelos comparados, escolha, análise de erros e registro no MLflow
 │   ├── quality_gate.md          # resultado no teste, decisão e versão registrada
 │   ├── deploy.md                # endpoint, como chamar, entradas com erro e tempo de resposta
+│   ├── app.md                   # app de consumo: telas, erros, uso responsável e como rodar
 │   ├── exemplos/                # pedido de exemplo para o endpoint
 │   ├── figuras/                 # gráficos da análise, do treino e do teste
 │   └── evidencias/              # prints da execução na Databricks
@@ -193,6 +200,7 @@ databricks bundle run analise_exploratoria
 databricks bundle run treino
 databricks bundle run promocao
 databricks bundle run publicacao
+databricks bundle run app_consumo
 ```
 
 O `deploy` envia o código para o workspace e cria os jobs. O `pipeline_dados` executa a ingestão, as
@@ -203,7 +211,9 @@ o modelo escolhido no experimento `/Shared/passos-magicos/risco-quartzo` do MLfl
 modelo nos pares de teste e, se ele passar em todos os critérios, cria uma versão no Unity Catalog. O
 `publicacao` coloca a versão aprovada no endpoint `risco-quartzo` do Model Serving e testa o endpoint com
 entradas certas e erradas. Na primeira vez, a criação do endpoint leva uns 2 minutos. Os exemplos de chamada
-estão em [docs/deploy.md](docs/deploy.md).
+estão em [docs/deploy.md](docs/deploy.md). O `app_consumo` envia o código da pasta `app/` e liga o app
+`risco-quartzo-app`, que consulta o endpoint com uma identidade própria, com permissão só de consulta. Na Free
+Edition, o app para sozinho 24 horas depois de ligado; para ligar de novo, basta repetir o comando.
 
 Se o workspace não conseguir baixar a planilha do GitHub, o `pipeline_dados` para e mostra o comando
 `databricks fs cp` para enviar o arquivo pela CLI; depois é só rodar de novo.

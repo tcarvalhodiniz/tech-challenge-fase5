@@ -1,0 +1,3 @@
+# O Databricks Apps já traz estas versões (Python 3.11). O arquivo só deixa registrado com o que o app roda.
+streamlit==1.38.0
+databricks-sdk==0.33.0

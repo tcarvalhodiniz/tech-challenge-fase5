@@ -1,0 +1,6 @@
+# Como o Databricks Apps roda o app. O nome do endpoint vem do recurso endpoint-modelo, declarado no
+# databricks.yml com permissão só de consulta.
+command: ["streamlit", "run", "app.py"]
+env:
+  - name: ENDPOINT_MODELO
+    valueFrom: endpoint-modelo
