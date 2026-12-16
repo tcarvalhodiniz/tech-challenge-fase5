@@ -139,3 +139,11 @@ def test_run_do_teste_do_endpoint(registro):
     assert run.data.metrics == {"falhas_no_contrato": 0.0}
     assert [arquivo.path for arquivo in mlflow.MlflowClient().list_artifacts(id_do_teste, "tabelas")] == ["tabelas/contrato.csv"]
 
+
+def test_run_do_monitoramento(registro):
+    id_do_run = experimento.registrar_monitoramento(
+        "Monitoramento de teste", {"versao_modelo": "1"}, {"psi_ipv_2025": 0.19, "recall_2024": float("nan")},
+        {"sinais": pd.DataFrame({"medida": ["PSI de IPV"], "situacao": ["atenção"]})},
+    )
+    run = mlflow.get_run(id_do_run)
+    assert run.data.tags["etapa"] == "monitoramento" and run.data.metrics == {"psi_ipv_2025": 0.19}

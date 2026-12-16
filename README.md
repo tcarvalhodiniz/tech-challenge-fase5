@@ -65,7 +65,9 @@ vazamento estão em [docs/features.md](docs/features.md). Os modelos comparados,
 erros estão em [docs/treino.md](docs/treino.md). O resultado no teste, a decisão e a versão registrada
 estão em [docs/quality_gate.md](docs/quality_gate.md). O endpoint, como chamar e as respostas a entradas com
 erro estão em [docs/deploy.md](docs/deploy.md). O app que a equipe usa para consultar o modelo, com a resposta
-explicada, está em [docs/app.md](docs/app.md).
+explicada, está em [docs/app.md](docs/app.md). O acompanhamento depois do deploy, com acesso, privacidade e
+limites de uso, está em [docs/monitoramento.md](docs/monitoramento.md), e a ficha do modelo, em
+[docs/model_card.md](docs/model_card.md).
 
 ## 3. Arquitetura
 
@@ -99,7 +101,7 @@ Tudo roda na Databricks Free Edition, com computação serverless.
 | 6 | Quality gate e registro no Unity Catalog | 5 e 6 | concluído |
 | 7 | Deploy no Model Serving e teste de entrada inválida | 7 | concluído |
 | 8 | App de consumo | 8 | concluído |
-| 9 | Monitoramento e governança | 9 | a fazer |
+| 9 | Monitoramento e governança | 9 | concluído |
 | 10 | Documentação e reprodutibilidade | 10 | a fazer |
 | 11 | Apresentação e vídeo | entregas 09 e 10 | a fazer |
 
@@ -118,7 +120,9 @@ tech-challenge-fase5/
 │   ├── 07_quality_gate.py       # mede o modelo escolhido no teste e decide se ele pode ser registrado
 │   ├── 08_registro.py           # modelo aprovado → versão no Unity Catalog
 │   ├── 09_deploy.py             # versão com o alias aprovado → endpoint risco-quartzo
-│   └── 10_teste_endpoint.py     # chamadas ao endpoint com entradas certas e erradas
+│   ├── 10_teste_endpoint.py     # chamadas ao endpoint com entradas certas e erradas
+│   ├── 11_inferencia_lote.py    # lista de cada ano novo, pelo endpoint → tabela inferencias
+│   └── 12_monitoramento.py      # dados, deriva, desempenho e operação → tabela monitoramento
 ├── src/                         # código usado pelos notebooks, pelo app e pelos testes
 │   ├── config.py                # nomes no Unity Catalog, fonte dos dados, alvo e critérios
 │   ├── ingestao.py              # leitura da planilha e remoção de dados pessoais
@@ -140,9 +144,11 @@ tech-challenge-fase5/
 │   ├── quality_gate.py          # critérios medidos no teste e decisão
 │   ├── registro.py              # versão e alias do modelo no Unity Catalog
 │   ├── endpoint.py              # criação do endpoint, troca de versão e chamadas REST
+│   ├── monitoramento.py         # previsão em lote, PSI, desempenho real e sinais com limites
 │   ├── analise.py               # estatística da análise exploratória
 │   ├── graficos.py              # figuras da análise exploratória
-│   └── graficos_treino.py       # figuras do treino e do quality gate
+│   ├── graficos_treino.py       # figuras do treino e do quality gate
+│   └── graficos_monitoramento.py # figura da deriva de cada ano
 ├── tests/                       # testes locais com pytest
 ├── app/                         # app do Databricks Apps que consulta o endpoint
 │   ├── app.py                   # tela em Streamlit: um aluno, lista de acompanhamento e sobre o modelo
@@ -159,6 +165,8 @@ tech-challenge-fase5/
 │   ├── quality_gate.md          # resultado no teste, decisão e versão registrada
 │   ├── deploy.md                # endpoint, como chamar, entradas com erro e tempo de resposta
 │   ├── app.md                   # app de consumo: telas, erros, uso responsável e como rodar
+│   ├── monitoramento.md         # sinais, limites, ações, acesso, privacidade e limites de uso
+│   ├── model_card.md            # ficha do modelo em uso
 │   ├── exemplos/                # pedido de exemplo para o endpoint
 │   ├── figuras/                 # gráficos da análise, do treino e do teste
 │   └── evidencias/              # prints da execução na Databricks
@@ -201,6 +209,7 @@ databricks bundle run treino
 databricks bundle run promocao
 databricks bundle run publicacao
 databricks bundle run app_consumo
+databricks bundle run monitoramento
 ```
 
 O `deploy` envia o código para o workspace e cria os jobs. O `pipeline_dados` executa a ingestão, as
@@ -213,7 +222,9 @@ modelo nos pares de teste e, se ele passar em todos os critérios, cria uma vers
 entradas certas e erradas. Na primeira vez, a criação do endpoint leva uns 2 minutos. Os exemplos de chamada
 estão em [docs/deploy.md](docs/deploy.md). O `app_consumo` envia o código da pasta `app/` e liga o app
 `risco-quartzo-app`, que consulta o endpoint com uma identidade própria, com permissão só de consulta. Na Free
-Edition, o app para sozinho 24 horas depois de ligado; para ligar de novo, basta repetir o comando.
+Edition, o app para sozinho 24 horas depois de ligado; para ligar de novo, basta repetir o comando. O
+`monitoramento` faz a lista de cada ano novo pelo endpoint, grava a tabela `inferencias` e mede os sinais de
+dados, deriva, desempenho e operação na tabela `monitoramento`.
 
 Se o workspace não conseguir baixar a planilha do GitHub, o `pipeline_dados` para e mostra o comando
 `databricks fs cp` para enviar o arquivo pela CLI; depois é só rodar de novo.
@@ -226,8 +237,8 @@ geradas de novo com:
 python -m src.graficos "data/BASE DE DADOS PEDE - DATATHON.xlsx" docs/figuras
 ```
 
-As figuras do treino (08 a 11) e as do teste (12 e 13) são as que os jobs `treino` e `promocao` gravam no
-MLflow.
+As figuras do treino (08 a 11), as do teste (12 e 13) e a do monitoramento (14) são as que os jobs `treino`,
+`promocao` e `monitoramento` gravam no MLflow.
 
 Os comandos das próximas etapas entram nesta seção conforme os passos forem concluídos.
 
