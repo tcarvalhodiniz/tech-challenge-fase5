@@ -136,6 +136,12 @@ def test_sinais_de_operacao(endpoint, app, esperado):
     assert [sinal["situacao"] for sinal in monitoramento.sinais_de_operacao(endpoint, 1, app)] == esperado
 
 
+def test_app_desligado_traz_o_motivo_da_databricks():
+    parado = {"app_status": {"state": "UNAVAILABLE"}, "compute_status": {"state": "STOPPED", "message": "App compute was stopped due to workspace or account status."}}
+    assert monitoramento.sinais_de_operacao(_endpoint(), 1, parado)[-1]["detalhe"] == "desligado: App compute was stopped due to workspace or account status."
+    assert monitoramento.sinais_de_operacao(_endpoint(), 1, None)[-1]["detalhe"] == "desligado: sem resposta da Databricks"
+
+
 def test_tabela_de_sinais(alunos):
     linhas = [*monitoramento.sinais_de_deriva(2024, pd.DataFrame([{"variavel": "ipv", "psi": 0.19, "media_referencia": 7.6, "media_atual": 7.4}])),
               monitoramento.aguardando(2025)]
