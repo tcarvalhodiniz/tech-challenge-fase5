@@ -222,13 +222,15 @@ def sinais_de_operacao(estado_do_endpoint: dict | None, versao_aprovada: int, es
     entidades = (estado_do_endpoint or {}).get("config", {}).get("served_entities", [])
     servida = int(entidades[0]["entity_version"]) if pronto and len(entidades) == 1 else None
     ligado = bool(estado_do_app) and estado_do_app.get("app_status", {}).get("state") == "RUNNING"
+    # A Free Edition para o app 24 horas depois de ligado, e às vezes antes; a mensagem da Databricks diz o motivo
+    motivo = (estado_do_app or {}).get("compute_status", {}).get("message") or "sem resposta da Databricks"
     return [
         _linha(None, "operação", "endpoint pronto", float(pronto), f"endpoint {config.ENDPOINT}: {'pronto' if pronto else 'fora do ar'}",
                estado=OK if pronto else ALERTA),
         _linha(None, "operação", "endpoint serve a versão aprovada", float(servida == versao_aprovada),
                f"serve a versão {servida}; a aprovada é a {versao_aprovada}", estado=OK if servida == versao_aprovada else ALERTA),
         _linha(None, "operação", "app ligado", float(ligado),
-               "ligado" if ligado else "desligado; na Free Edition o app para 24 horas depois de ligado", estado=OK if ligado else ATENCAO),
+               "ligado" if ligado else f"desligado: {motivo}", estado=OK if ligado else ATENCAO),
     ]
 
 

@@ -124,6 +124,15 @@ resources:
               id_execucao: "{{job.run_id}}"
               commit: "${bundle.git.commit}"
 
+    testes:
+      name: passos-magicos-testes
+      description: Suíte do pytest no ambiente serverless dos jobs, com o MLflow instalado
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: pytest
+          notebook_task:
+            notebook_path: ./notebooks/testes.py
+
   apps:
     app_consumo:
       name: risco-quartzo-app

@@ -7,5 +7,6 @@ scipy==1.15.1
 matplotlib==3.10.0
 openpyxl==3.1.5
 
-# Testes locais
+# Testes locais. Os da tela do app pedem também o Streamlit (o app usa a 1.38.0 no Databricks Apps); sem ele,
+# esses testes são pulados.
 pytest
