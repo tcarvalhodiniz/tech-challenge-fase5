@@ -118,8 +118,8 @@ que saem de 2025 como teste novo; e `publicacao`. A agenda do job `monitoramento
   não guarda o histórico.
 - O tempo de resposta é medido a cada publicação pelo teste do endpoint: 0,09 s na mediana de dentro da
   Databricks e 26 s na primeira chamada depois de o endpoint desligar ([deploy.md](deploy.md), seção 5).
-- O app guarda os registros de acesso na página `/logz`, que só o dono vê. Na Free Edition, ele para 24 horas
-  depois de ligado.
+- O app guarda os registros de acesso na página `/logz`, que só o dono vê. Na Free Edition, ele para em até 24
+  horas depois de ligado, e o sinal de operação traz a mensagem da Databricks com o motivo.
 - O histórico de cada job fica na Databricks, e cada execução do monitoramento também vira um run do MLflow,
   com a tabela da deriva e o gráfico.
 

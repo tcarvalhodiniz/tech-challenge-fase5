@@ -101,7 +101,7 @@ databricks bundle run app_consumo
 ```
 
 O `deploy` cria o app e a identidade dele. O `run` envia o código da pasta `app/` e liga o app. Na Free
-Edition, o app para sozinho 24 horas depois de ligado; para ligar de novo, basta repetir o `run`. O endereço
+Edition, o app para sozinho em até 24 horas depois de ligado; para ligar de novo, basta repetir o `run`. O endereço
 aparece no fim do comando e na página do app na Databricks.
 
 O Databricks Apps roda o app com Python 3.11, Streamlit 1.38 e o SDK da Databricks 0.33, que já vêm
@@ -119,7 +119,8 @@ planilha é testada direto, com os dois formatos de CSV e as planilhas com probl
 
 ## 9. Limitações
 
-- Na Free Edition, o app para depois de 24 horas ligado e precisa ser ligado de novo.
+- Na Free Edition, o app para em até 24 horas depois de ligado e precisa ser ligado de novo. Em 16/12/2026, a
+  plataforma o desligou antes do prazo, com a mensagem "App compute was stopped due to workspace or account status".
 - A primeira consulta depois de 30 minutos sem uso espera o endpoint ligar, uns 26 segundos.
 - O app não guarda as previsões. O registro das consultas e o monitoramento ficam para o passo 9.
 - A lista é montada com os alunos da planilha. Uma planilha só com parte da turma gera uma lista de 20% dessa
